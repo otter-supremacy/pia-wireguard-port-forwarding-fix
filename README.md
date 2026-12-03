@@ -4,6 +4,18 @@ Community source patch for **Private Internet Access (PIA) 3.8.0** on Windows. I
 
 If you are searching for **PIA port forwarding failed**, **WireGuard failed to fetch port**, **PIA 3.8.0 port forwarding not working**, or a port stuck at **Failed**, this patch may address your failure path. It does not resolve every cause of those symptoms.
 
+## Root cause and how it is fixed
+
+PIA 3.8.0 already retries its forwarding API requests for a bounded time. If a fresh getSignature request still ends with an error, the original code emits Failed; the forwarding controller does not schedule another cycle from that state. A temporary network problem can therefore leave port allocation failed while the VPN remains connected.
+
+A second path calls retryNewToken after a bindPort error, clearing the saved forwarding payload/signature. If that error happens immediately after obtaining a new token, the original code can stop with Failed rather than recover.
+
+This patch changes ApiNetworkError handling to emit Retry. For binding transport errors it also preserves the saved token. The forwarding controller waits 10, 20, 40, then up to 60 seconds between subsequent cycles, checks whether the token remains reusable, and tries again without requesting a tunnel reconnect. It publishes the port after a successful bind. Existing authentication, token-validity, and server-rejection checks remain in place.
+
+These changes repair the recovery path. They do not establish the initial network-error cause, that Codex caused the issue, or that 3.8.0 introduced it. Persistent server, certificate, authentication, or region-support problems can still prevent forwarding.
+
+See the [full root-cause analysis, before/after table, and source references](ROOT-CAUSE.md).
+
 ## What changes
 
 - Token-fetch `ApiNetworkError` transitions to `Retry`.
