@@ -16,7 +16,9 @@ The change is in the shared native port-forwarding code. WireGuard on Windows mo
 
 ## Download and use
 
-**This release contains source code patches, not a Windows installer or prebuilt service.** Applying the patch to source does not modify your installed PIA application.
+**A Windows x64 patch installer is available in v0.2.0.** It requires the exact supported PIA 3.8.0+08539 files. See [installation and restore instructions](INSTALLING.md). It is an unsigned community build. The original v0.1.0 release remains source-only.
+
+For the source patch:
 
 1. Download this repository or a [release](https://github.com/otter-supremacy/pia-wireguard-port-forwarding-fix/releases).
 2. Follow [BUILDING.md](BUILDING.md) to check out the exact upstream revision and apply the patch.
@@ -33,7 +35,7 @@ An official PIA upgrade can replace a custom build. Do not apply this version-sp
 | Added regression cases | Token timeout requests retry; authentication remains terminal; binding transport failure retains the lease |
 | Build | A local Windows x64 service build completed |
 | Live behavior | Long-term recovery against production PIA servers has not been established |
-| Distribution | Source patch only; local executable hash is provenance, not a downloadable asset |
+| Distribution | Source patch, Windows x64 patch installer, and matching corresponding-source archive |
 
 See [native test results](evidence/native-test-results.txt) and [build record](evidence/build-record.json). Unit tests simulate network failures; they do not prove server availability or permanent recovery.
 
@@ -47,7 +49,7 @@ When filing an issue, include the PIA version, Windows version, protocol, region
 
 ## License and attribution
 
-The patch modifies the PIA desktop client. Upstream authors retain their copyright; the patch is distributed under GPL-3.0-or-later. See [LICENSE](LICENSE) for upstream licensing text and component notices. No PIA vendor binaries or WireGuard drivers are included.
+The patch modifies the PIA desktop client. Upstream authors retain their copyright; the patch and installer sources are distributed under GPL-3.0-or-later. See [LICENSE](LICENSE) for upstream licensing text and component notices. The v0.2.0 installer includes the modified PIA service executable; unchanged vendor DLLs and WireGuard drivers are not included.
 
 ## References
 
