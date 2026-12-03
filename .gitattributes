@@ -1,0 +1,4 @@
+* text=auto
+*.patch text eol=lf -whitespace
+*.md text eol=lf
+*.ps1 text eol=crlf

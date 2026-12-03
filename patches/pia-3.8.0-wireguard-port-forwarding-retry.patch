@@ -1,0 +1,146 @@
+diff --git a/daemon/src/portforwarder.cpp b/daemon/src/portforwarder.cpp
+index d71df16..c92e07a 100644
+--- a/daemon/src/portforwarder.cpp
++++ b/daemon/src/portforwarder.cpp
+@@ -71,6 +71,7 @@ void PortForwarder::updateConnectionState(State connectionState)
+         // the forwarded port has been lost.
+         _pPortForwardRequest.reset();
+         _retryTimer.stop();
++        _retryTimer.setInterval(msec(pfRetryDelay));
+ 
+         // If a port had been forwarded, it's gone now
+         if(!_forwardingEnabled || connectionState == State::Disconnected)
+@@ -131,13 +132,15 @@ void PortForwarder::requestPort()
+                 switch(state)
+                 {
+                     case PortForwardRequest::State::Success:
++                        _retryTimer.setInterval(msec(pfRetryDelay));
+                         emit portForwardUpdated(port);
+                         break;
+                     case PortForwardRequest::State::Retry:
+                         qInfo() << "PF request signaled Retry state, will retry after delay";
+                         // Go back to the Attempting state
+                         emit portForwardUpdated(PortForwardState::Attempting);
+-                        // Retry after a delay
++                        // Back off during outages, at most once per minute.
++                        _retryTimer.setInterval(qMin(_retryTimer.interval() * 2, 60000));
+                         _retryTimer.start();
+                         break;
+                     default:
+diff --git a/daemon/src/portforwardrequest.cpp b/daemon/src/portforwardrequest.cpp
+index a2471dd..da88ad0 100644
+--- a/daemon/src/portforwardrequest.cpp
++++ b/daemon/src/portforwardrequest.cpp
+@@ -101,8 +101,10 @@ PortForwardRequestModern::PortForwardRequestModern(ApiClient &apiClient,
+                     if(err)
+                     {
+                         qWarning() << "Unable to obtain PF token:" << err;
+-                        // Failed entirely, this is not retriable.
+-                        emit stateUpdated(State::Failed, 0);
++                        // Retry transport failures without dropping the tunnel.
++                        // Authentication and invalid responses remain terminal.
++                        emit stateUpdated(err.code() == Error::Code::ApiNetworkError
++                                              ? State::Retry : State::Failed, 0);
+                     }
+                     else
+                     {
+@@ -236,6 +238,12 @@ void PortForwardRequestModern::bindWithToken(const PfToken &token, bool initial)
+             if(err)
+             {
+                 qWarning() << "Bind failed due to error:" << err;
++                if(err.code() == Error::Code::ApiNetworkError)
++                {
++                    // Keep the signed lease through a transient outage.
++                    emit stateUpdated(State::Retry, 0);
++                    return;
++                }
+                 retryNewToken();
+                 return;
+             }
+diff --git a/daemon/src/portforwardrequest.h b/daemon/src/portforwardrequest.h
+index c8e0d2a..183c48d 100644
+--- a/daemon/src/portforwardrequest.h
++++ b/daemon/src/portforwardrequest.h
+@@ -66,15 +66,13 @@ signals:
+ // This is the modern infrastructure implementation of PortForwardRequest.
+ // - This uses the portForwardPayload and portForwardSignature from
+ //   DaemonAccount (collectively, the "PF token").
+-// - If a PF token already exists, and it won't expire soon, this attempts to
+-//   reuse that token.  If this fails, it will clear the token and go to the
+-//   Retry state to trigger a new request to attempt to obtain a new token.
++// - An unexpired PF token is reused. Transport failures retry the same token;
++//   a rejected token is cleared before requesting another one.
+ // - Otherwise, it will attempt to obtain a new token, and then bind that port
+-//   on the current server.  If this fails, it will go to the Failed state - no
+-//   retry is possible.
++//   on the current server. Transport failures request another cycle;
++//   authentication and invalid-response errors remain terminal.
+ // - bindPort will be called periodically to keep the port bound.  If this
+-//   fails, it will wipe the token and go to the Retry state to attempt to
+-//   allocate and bind a new port.
++//   fails due to transport errors, retry without discarding the valid token.
+ class PortForwardRequestModern : public PortForwardRequest
+ {
+     Q_OBJECT
+diff --git a/tests/tst_portforwarder.cpp b/tests/tst_portforwarder.cpp
+index c044bdd..53609f1 100644
+--- a/tests/tst_portforwarder.cpp
++++ b/tests/tst_portforwarder.cpp
+@@ -113,6 +113,57 @@ private slots:
+         TestShim::installMock<QNetworkAccessManager, MockNetworkManager>();
+     }
+ 
++    void testTokenTimeoutRequestsRetry()
++    {
++        TestPortForwarder forwarder;
++        auto cleanup = raii_sentinel([]{MockNetworkManager::clearQueuedReplies();});
++        for(int i = 0; i < 8; ++i)
++            MockNetworkManager::enqueueReply();
++        PortForwardRequestModern request{forwarder, forwarder, forwarder, forwarder};
++        int observed = -1;
++        connect(&request, &PortForwardRequest::stateUpdated, &request,
++                [&observed](PortForwardRequest::State state, int){observed = static_cast<int>(state);});
++        QTRY_COMPARE_WITH_TIMEOUT(observed, static_cast<int>(PortForwardRequest::State::Retry), 15000);
++    }
++
++    void testAuthenticationFailureRemainsTerminal()
++    {
++        TestPortForwarder forwarder;
++        auto cleanup = raii_sentinel([]{MockNetworkManager::clearQueuedReplies();});
++        auto reply = MockNetworkManager::enqueueReply();
++        QSignalSpy consumed{&MockNetworkManager::_replyConsumed, &ReplyConsumedSignal::signal};
++        PortForwardRequestModern request{forwarder, forwarder, forwarder, forwarder};
++        int observed = -1;
++        connect(&request, &PortForwardRequest::stateUpdated, &request,
++                [&observed](PortForwardRequest::State state, int){observed = static_cast<int>(state);});
++        QVERIFY(consumed.wait(1000));
++        reply->finishAuthError();
++        QTRY_COMPARE_WITH_TIMEOUT(observed, static_cast<int>(PortForwardRequest::State::Failed), 1000);
++    }
++
++    void testBindTransportFailurePreservesLease()
++    {
++        TestPortForwarder forwarder;
++        auto cleanup = raii_sentinel([]{MockNetworkManager::clearQueuedReplies();});
++        const auto payload = QString::fromUtf8(buildPfPayload(59906, std::chrono::hours{24*30}));
++        forwarder.portForwardPayload(payload);
++        forwarder.portForwardSignature(QStringLiteral("test-signature"));
++        auto first = MockNetworkManager::enqueueReply();
++        auto second = MockNetworkManager::enqueueReply();
++        QSignalSpy consumed{&MockNetworkManager::_replyConsumed, &ReplyConsumedSignal::signal};
++        PortForwardRequestModern request{forwarder, forwarder, forwarder, forwarder};
++        int observed = -1;
++        connect(&request, &PortForwardRequest::stateUpdated, &request,
++                [&observed](PortForwardRequest::State state, int){observed = static_cast<int>(state);});
++        QVERIFY(consumed.wait(1000));
++        first->finishNetError();
++        QVERIFY(consumed.wait(1000));
++        second->finishNetError();
++        QTRY_COMPARE_WITH_TIMEOUT(observed, static_cast<int>(PortForwardRequest::State::Retry), 1000);
++        QCOMPARE(forwarder.portForwardPayload(), payload);
++        QCOMPARE(forwarder.portForwardSignature(), QStringLiteral("test-signature"));
++    }
++
+     // Verify that PortForwarder requests a port when the feature is enabled,
+     // then the VPN is connected
+     void testEnabledConnect()

@@ -1,0 +1,12 @@
+Config: Using QtTest library 6.2.4, Qt 6.2.4 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2019), windows 10
+PASS   : tst_portforwarder::initTestCase()
+PASS   : tst_portforwarder::testTokenTimeoutRequestsRetry()
+PASS   : tst_portforwarder::testAuthenticationFailureRemainsTerminal()
+PASS   : tst_portforwarder::testBindTransportFailurePreservesLease()
+PASS   : tst_portforwarder::testEnabledConnect()
+PASS   : tst_portforwarder::testConnectedEnable()
+PASS   : tst_portforwarder::testNoOps()
+PASS   : tst_portforwarder::testReconnect()
+PASS   : tst_portforwarder::testConnectedToggle()
+PASS   : tst_portforwarder::cleanupTestCase()
+Totals: 10 passed, 0 failed, 0 skipped, 0 blacklisted, 11871ms

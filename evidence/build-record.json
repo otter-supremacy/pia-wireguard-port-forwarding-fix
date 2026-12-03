@@ -1,0 +1,7 @@
+{
+  "SourceRepository": "https://github.com/pia-foss/desktop",
+  "Tag": "3.8.0",
+  "Commit": "13fc29e12f0374b61f18e396e7e44a39948aa27c",
+  "BuiltSHA256": "C90183620648E27D106463C54162D1A84C6D43C2ED12EC8CF493F8CA2C53B716",
+  "NativeTestsPassed": 10
+}

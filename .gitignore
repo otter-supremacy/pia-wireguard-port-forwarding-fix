@@ -1,0 +1,6 @@
+*.exe
+*.dll
+*.log
+account.json
+tools/
+backup/
