@@ -1,55 +1,49 @@
-# Windows patch installer
+# Windows patch installation and rollback
 
-The v0.3.0 installer includes both the forwarding retry and statistics-timeout fixes. It replaces only the native PIA service executable. It requires **PIA 3.8.0+08539, Windows x64**, installed in the default Program Files directory, with the exact supported vendor DLLs. Other versions and architectures are refused.
+Requires **PIA 3.8.0+08539, Windows x64**, in the default Program Files directory, with the exact supported vendor DLL hashes. Other versions and architectures are refused. Both installer and service are unsigned community builds. Do not disable antivirus or system-wide security protections to install them.
 
-The executable and patched service are **unsigned community builds**. They are not released or signed by Private Internet Access. Windows may show an unknown-publisher warning. Do not disable antivirus or system-wide security policies to install them.
+## Choose one variant
+
+| Option | Installer |
+| --- | --- |
+| Port fix only | [pia-wireguard-port-fix-v0.4.0-windows-x64-setup.exe](https://github.com/otter-supremacy/pia-wireguard-port-forwarding-fix/releases/download/v0.4.0/pia-wireguard-port-fix-v0.4.0-windows-x64-setup.exe) |
+| Port + IP fix | [pia-wireguard-port-and-ip-fix-v0.4.0-windows-x64-setup.exe](https://github.com/otter-supremacy/pia-wireguard-port-forwarding-fix/releases/download/v0.4.0/pia-wireguard-port-and-ip-fix-v0.4.0-windows-x64-setup.exe) |
+
+Both include forwarding recovery and the corrected WireGuard status timeout. The second also contacts Amazon Check IP and icanhazip through the VPN to verify the displayed IPv4 address. Those services can observe the VPN IP and request timing. Read [security/privacy tradeoffs](SECURITY-PRIVACY.md).
 
 ## Install
 
-1. Download [pia-wireguard-port-forwarding-fix-v0.3.0-windows-x64-setup.exe](https://github.com/otter-supremacy/pia-wireguard-port-forwarding-fix/releases/download/v0.3.0/pia-wireguard-port-forwarding-fix-v0.3.0-windows-x64-setup.exe) and SHA256SUMS.txt from the same release.
-2. Compare the executable's SHA-256 with the checksum file:
+1. Download the chosen installer and [SHA256SUMS.txt](https://github.com/otter-supremacy/pia-wireguard-port-forwarding-fix/releases/download/v0.4.0/SHA256SUMS.txt).
+2. Run Get-FileHash on the downloaded executable with -Algorithm SHA256 and compare it with the matching checksum entry.
+3. Run the installer, read its variant description, type y, and approve the Windows administrator prompt if you choose to install.
+4. Wait for completion. The installer restarts PIA, briefly interrupting VPN connectivity. Check the connection, WireGuard protocol, and forwarded port. For the IP variant, refresh an external IP-check page after the display lookup finishes.
 
-   ```powershell
-   Get-FileHash .\pia-wireguard-port-forwarding-fix-v0.3.0-windows-x64-setup.exe -Algorithm SHA256
-   ```
+The installer verifies the supported version, service registration path, service hash, original vendor signature where applicable, dependency hashes, and packaged binary hash. It stages and validates the replacement before File.Replace, retains the original service under %ProgramFiles%\\PIA WireGuard Port Retry\\backup, and attempts rollback on replacement/startup failure.
 
-3. Run the executable, read its description, type `y`, and approve the administrator prompt if you choose to install.
-4. Wait for completion. The PIA service restarts, briefly interrupting VPN connectivity. Check the protocol, connection, and forwarded port in PIA afterward.
+The installer preserves account.json, credentials, forwarding cache, VPN settings, debug-logging preferences, vendor DLLs, drivers, and split-tunnel rules. It adds no watchdog or scheduled reconnect task. Removing raw status JSON from debug output is part of the service patch; turning debug logging off is a separate user preference.
 
-The installer checks the version, original service hash/signature, packaged service hash, registered service path, and supported dependency hashes. It retains the original service under `%ProgramFiles%\PIA WireGuard Port Retry\backup`. It attempts automatic rollback if replacement or service startup fails.
+## Switch variants or upgrade
 
-A service being Running does not establish that port forwarding works. The patch retries transient forwarding transport errors; it cannot guarantee a port or repair all forwarding failures.
+1. Run the desired v0.4.0 installer.
+2. Allow its checks and restart to complete.
+3. Verify the connection and forwarding again.
 
-The installer leaves login information, account.json, forwarding cache, VPN settings, vendor DLLs, and drivers alone. It does not install a watchdog or reconnect task.
+Recognized v0.2.0/v0.3.0 builds and either v0.4.0 variant can be replaced when a verified original vendor backup exists. Switching to Port fix only removes the extra IP checks and restores the PIA API address display. It does not restore the unmodified vendor service.
 
-## Restore
+An already-patched installation without that original backup is refused. Reinstall the exact supported official PIA build first rather than bypassing the check. Never edit manifests to force acceptance of different PIA versions.
 
-1. Run the same installer from a terminal with `--restore`:
+## Restore the official service
 
-   ```powershell
-   .\pia-wireguard-port-forwarding-fix-v0.3.0-windows-x64-setup.exe --restore
-   ```
+1. Run the same installer from a terminal with --restore.
+2. Approve the administrator prompt and wait for the original backup to be restored and PIA restarted.
+3. Verify the connection. If the backup is missing, PIA has been updated, or recovery fails, use an official PIA installer.
 
-2. Approve the administrator prompt. The installer validates and restores its original service backup, then restarts PIA.
-3. If the PIA version has changed, the backup is missing, or recovery fails, reinstall PIA using an official installer.
+Restore refuses an unrecognized/newer installed service. A PIA update can replace this patch; updates are not disabled.
 
-A PIA update can replace the patched service. The restore operation refuses to overwrite an unrecognized or newer service. Keep the installer and original backup while using this patch.
+## Verification and source
 
-## Verification and limits
+--verify-package verifies and lists the embedded payload without installation or elevation. --install skips the installer's console confirmation, while administrator approval still applies.
 
-- Native port-forwarding suite: 10 passes, 0 failures, including initialization and cleanup.
-- Installer transaction tests: 13 passes, 0 failures under Windows PowerShell 5.1. They use real temporary files and mock the service, administrator, and signature functions.
-- Embedded package verification and read-only compatibility checks passed locally against the installed PIA files.
-- The new packaged installer has not been run through a live installation/restore cycle on a separate machine. Long-term production recovery has not been established.
+Both packaged payloads passed verification. The 15 installer transaction cases include staged-validation failure, rollback, and switching variants; temporary-file operations are real and service/admin/signature checks are mocked. Packaged live installation/restore on a second machine remains untested.
 
-Use `--verify-package` to verify and list the embedded payload without changing the system. `--install` starts installation without the console confirmation; administrator approval still applies.
-
-## Source and build
-
-The same release provides `pia-wireguard-port-forwarding-fix-v0.3.0-corresponding-source.zip`: the complete upstream source snapshot with all local build changes overlaid, plus installer sources and build instructions. No PDB files or private build logs are distributed.
-
-The source snapshot retains upstream Git LFS pointer files for dependencies/assets. The included build instructions explain how to obtain the version-pinned upstream dependencies. The service build uses the existing, matching installed vendor libraries; those DLLs and the WireGuard drivers are not redistributed in the installer.
-
-See [installer source](installer/), [test results](evidence/installer-test-results-v0.3.0.txt), and [source build instructions](installer/SOURCE-BUILD.md).
-
-Upgrading from the recognized v0.2.0 service is supported when the original vendor backup is present. Restore returns that original vendor service. See [reconnection verification](RECONNECTION-FIX.md) for the local native deployment results and remaining limits.
+Each installer has a matching corresponding-source archive in the [release](https://github.com/otter-supremacy/pia-wireguard-port-forwarding-fix/releases/tag/v0.4.0). Source snapshots include upstream LFS pointer files, not vendor dependency binaries. See [source build instructions](installer/SOURCE-BUILD.md), [manifests](installer/variants/), and [test evidence](evidence/installer-test-results-v0.4.0.txt).

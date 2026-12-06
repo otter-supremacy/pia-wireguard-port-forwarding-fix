@@ -1,0 +1,30 @@
+[
+  {
+    "IpDisplayTests": 0,
+    "UpstreamCommit": "13fc29e12f0374b61f18e396e7e44a39948aa27c",
+    "AdditionalIpChecks": false,
+    "Platform": "Windows x64",
+    "PiaVersion": "3.8.0+08539",
+    "ForwardingTests": 10,
+    "Signed": false,
+    "Variant": "port-only",
+    "InstallerTests": 15,
+    "ExportedSourceTree": "ca139103436bb59962ba2df4bcb775d25a8000d8",
+    "RecoveryTests": 12,
+    "ServiceSHA256": "85651DCCC9A9A5B06F8911473E47BD4EDAE05D6968716A317D4432B68F5D1512"
+  },
+  {
+    "IpDisplayTests": 26,
+    "UpstreamCommit": "13fc29e12f0374b61f18e396e7e44a39948aa27c",
+    "AdditionalIpChecks": true,
+    "Platform": "Windows x64",
+    "PiaVersion": "3.8.0+08539",
+    "ForwardingTests": 10,
+    "Signed": false,
+    "Variant": "port-ip",
+    "InstallerTests": 15,
+    "ExportedSourceTree": "1940c33ce3498d6425d10ed1899559a66060a3bc",
+    "RecoveryTests": 12,
+    "ServiceSHA256": "A8708656C357EEAE0A350C2AD10346E80F06654DA7F9481743FE78326C792BED"
+  }
+]

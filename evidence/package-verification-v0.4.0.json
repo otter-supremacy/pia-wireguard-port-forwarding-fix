@@ -1,0 +1,13 @@
+{
+  "Release": "v0.4.0",
+  "EmbeddedPayloadVerification": "Passed for both installers using --verify-package",
+  "ReadOnlyCompatibility": "Passed for both manifests against the local supported install and verified original vendor backup; no service changes",
+  "InstallerTransactions": "15 passed, 0 failed; service/admin/signature checks mocked",
+  "DisplayTests": "26 passed, 0 failed; transport simulated",
+  "SourcePatches": "Both full and native patches passed git apply --check --cached against the pinned upstream base",
+  "ArchiveIsolation": "Port-only archive excludes IP probe/header/test; combined includes them; both include the isolated recovery fixture",
+  "ServiceIsolation": "IP-check endpoint literals absent from port-only binary and present in combined binary",
+  "PublicFileChecks": "Local documentation links and selected private-identifier checks passed",
+  "LivePackagedInstallRestore": "Not performed on a second machine",
+  "FailureLeakTests": "Not established"
+}

@@ -1,0 +1,775 @@
+diff --git a/daemon/src/daemon.cpp b/daemon/src/daemon.cpp
+index a2be86f..c76f958 100644
+--- a/daemon/src/daemon.cpp
++++ b/daemon/src/daemon.cpp
+@@ -18,6 +18,9 @@
+ 
+ #include <common/src/common.h>
+ #include "daemon.h"
++#ifdef Q_OS_WIN
++#include "vpnipdisplay.h"
++#endif
+ 
+ #include "vpn.h"
+ #include "vpnmethod.h"
+@@ -2192,6 +2195,23 @@ Async<void> Daemon::loadVpnIp()
+             }
+             else
+                 return Async<void>::resolve();
++        })
++        ->then(this, [this]() -> Async<void>
++        {
++#ifdef Q_OS_WIN
++            if(_connection->state() == VPNConnection::State::Connected &&
++               !_state.connectionProblem() && !_state.externalVpnIp().isEmpty())
++            {
++                return Async<VpnIpDisplay::Probe>::create(_state.externalIp())
++                    ->then(this, [this](const QString &address)
++                    {
++                        if(_connection->state() == VPNConnection::State::Connected &&
++                           !address.isEmpty())
++                            _state.externalVpnIp(address);
++                    });
++            }
++#endif
++            return Async<void>::resolve();
+         });
+ }
+ 
+diff --git a/daemon/src/portforwarder.cpp b/daemon/src/portforwarder.cpp
+index d71df16..febf80e 100644
+--- a/daemon/src/portforwarder.cpp
++++ b/daemon/src/portforwarder.cpp
+@@ -71,6 +71,8 @@ void PortForwarder::updateConnectionState(State connectionState)
+         // the forwarded port has been lost.
+         _pPortForwardRequest.reset();
+         _retryTimer.stop();
++        _retryPolicy.reset();
++        _retryTimer.setInterval(_retryPolicy.delay());
+ 
+         // If a port had been forwarded, it's gone now
+         if(!_forwardingEnabled || connectionState == State::Disconnected)
+@@ -124,20 +126,23 @@ void PortForwarder::requestPort()
+     _pPortForwardRequest.reset(
+         new PortForwardRequestModern{_apiClient, _account, _state, _environment});
+ 
+-    emit portForwardUpdated(PortForwardState::Attempting);
++    emit portForwardUpdated(_retryPolicy.persistent() ? PortForwardState::Failed : PortForwardState::Attempting);
+     connect(_pPortForwardRequest.get(), &PortForwardRequest::stateUpdated,
+             this, [this](PortForwardRequest::State state, int port)
+             {
+                 switch(state)
+                 {
+                     case PortForwardRequest::State::Success:
++                        _retryPolicy.reset();
++                        _retryTimer.setInterval(_retryPolicy.delay());
+                         emit portForwardUpdated(port);
+                         break;
+                     case PortForwardRequest::State::Retry:
+                         qInfo() << "PF request signaled Retry state, will retry after delay";
+-                        // Go back to the Attempting state
+-                        emit portForwardUpdated(PortForwardState::Attempting);
+-                        // Retry after a delay
++                        // Report persistent failure while keeping background recovery active.
++                        _retryPolicy.failed();
++                        emit portForwardUpdated(_retryPolicy.persistent() ? PortForwardState::Failed : PortForwardState::Attempting);
++                        _retryTimer.setInterval(_retryPolicy.delay());
+                         _retryTimer.start();
+                         break;
+                     default:
+diff --git a/daemon/src/portforwarder.h b/daemon/src/portforwarder.h
+index ba96932..78e7e6d 100644
+--- a/daemon/src/portforwarder.h
++++ b/daemon/src/portforwarder.h
+@@ -32,6 +32,7 @@
+ #include <common/src/vpnstate.h>
+ #include "model/state.h"
+ #include "portforwardrequest.h"
++#include "vpnrecoverypolicy.h"
+ 
+ // PortForwarder forwards a port through the VPN connection when the VPN is
+ // connected and the option is enabled.
+@@ -117,6 +118,7 @@ private:
+     // If the port forward request enters the Retry state, we start this timer
+     // to retry after a delay.
+     QTimer _retryTimer;
++    VpnRecovery::ForwardingRetries _retryPolicy;
+ };
+ 
+ #endif // PORTFORWARDER_H
+diff --git a/daemon/src/portforwardrequest.cpp b/daemon/src/portforwardrequest.cpp
+index a2471dd..da88ad0 100644
+--- a/daemon/src/portforwardrequest.cpp
++++ b/daemon/src/portforwardrequest.cpp
+@@ -101,8 +101,10 @@ PortForwardRequestModern::PortForwardRequestModern(ApiClient &apiClient,
+                     if(err)
+                     {
+                         qWarning() << "Unable to obtain PF token:" << err;
+-                        // Failed entirely, this is not retriable.
+-                        emit stateUpdated(State::Failed, 0);
++                        // Retry transport failures without dropping the tunnel.
++                        // Authentication and invalid responses remain terminal.
++                        emit stateUpdated(err.code() == Error::Code::ApiNetworkError
++                                              ? State::Retry : State::Failed, 0);
+                     }
+                     else
+                     {
+@@ -236,6 +238,12 @@ void PortForwardRequestModern::bindWithToken(const PfToken &token, bool initial)
+             if(err)
+             {
+                 qWarning() << "Bind failed due to error:" << err;
++                if(err.code() == Error::Code::ApiNetworkError)
++                {
++                    // Keep the signed lease through a transient outage.
++                    emit stateUpdated(State::Retry, 0);
++                    return;
++                }
+                 retryNewToken();
+                 return;
+             }
+diff --git a/daemon/src/portforwardrequest.h b/daemon/src/portforwardrequest.h
+index c8e0d2a..183c48d 100644
+--- a/daemon/src/portforwardrequest.h
++++ b/daemon/src/portforwardrequest.h
+@@ -66,15 +66,13 @@ signals:
+ // This is the modern infrastructure implementation of PortForwardRequest.
+ // - This uses the portForwardPayload and portForwardSignature from
+ //   DaemonAccount (collectively, the "PF token").
+-// - If a PF token already exists, and it won't expire soon, this attempts to
+-//   reuse that token.  If this fails, it will clear the token and go to the
+-//   Retry state to trigger a new request to attempt to obtain a new token.
++// - An unexpired PF token is reused. Transport failures retry the same token;
++//   a rejected token is cleared before requesting another one.
+ // - Otherwise, it will attempt to obtain a new token, and then bind that port
+-//   on the current server.  If this fails, it will go to the Failed state - no
+-//   retry is possible.
++//   on the current server. Transport failures request another cycle;
++//   authentication and invalid-response errors remain terminal.
+ // - bindPort will be called periodically to keep the port bound.  If this
+-//   fails, it will wipe the token and go to the Retry state to attempt to
+-//   allocate and bind a new port.
++//   fails due to transport errors, retry without discarding the valid token.
+ class PortForwardRequestModern : public PortForwardRequest
+ {
+     Q_OBJECT
+diff --git a/daemon/src/vpnipdisplay.h b/daemon/src/vpnipdisplay.h
+new file mode 100644
+index 0000000..59320bb
+--- /dev/null
++++ b/daemon/src/vpnipdisplay.h
+@@ -0,0 +1,102 @@
++#pragma once
++
++#include <common/src/common.h>
++#include <common/src/apinetwork.h>
++#include <common/src/async.h>
++#include <common/src/testshim.h>
++#include <QHostAddress>
++#include <QNetworkProxyFactory>
++#include <QNetworkReply>
++#include <QNetworkRequest>
++#include <QRegularExpression>
++#include <QTimer>
++#include <array>
++#include <memory>
++
++namespace VpnIpDisplay
++{
++inline QString publicIpv4(const QByteArray &body)
++{
++    if(body.size() > 64)
++        return {};
++    const QString text = QString::fromLatin1(body.trimmed());
++    static const QRegularExpression dotted{QStringLiteral("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$")};
++    QHostAddress address;
++    if(!dotted.match(text).hasMatch() || !address.setAddress(text) ||
++       address.protocol() != QAbstractSocket::IPv4Protocol || address.toString() != text)
++        return {};
++    const auto ip = address.toIPv4Address();
++    if((ip >> 24) == 0 || (ip >> 24) == 10 || (ip >> 24) == 127 ||
++       (ip >> 24) >= 224 || (ip >> 16) == 0xa9fe || (ip >> 16) == 0xc0a8 ||
++       (ip & 0xfff00000u) == 0xac100000u ||
++       (ip & 0xffc00000u) == 0x64400000u ||
++       (ip & 0xfffe0000u) == 0xc6120000u ||
++       (ip & 0xffffff00u) == 0xc0000000u ||
++       (ip & 0xffffff00u) == 0xc0000200u ||
++       (ip & 0xffffff00u) == 0xc6336400u ||
++       (ip & 0xffffff00u) == 0xcb007100u)
++        return {};
++    return text;
++}
++
++inline QString confirmed(const QByteArray &first, const QByteArray &second,
++                         const QString &ispAddress)
++{
++    const auto address = publicIpv4(first);
++    if(address.isEmpty() || address != publicIpv4(second) || address == ispAddress)
++        return {};
++    return address;
++}
++
++// Uses the existing VPN-bound API transport, without account authentication.
++// A failed or disagreeing observation cannot change routing or connection health.
++class Probe : public Task<QString>
++{
++public:
++    explicit Probe(QString ispAddress) : _ispAddress{std::move(ispAddress)}
++    {
++        auto *factory = ApiNetwork::instance()->getAccessManager().proxyFactory();
++        const auto proxies = factory ? factory->queryProxy(QNetworkProxyQuery{}) : QList<QNetworkProxy>{};
++        if(proxies.size() != 1 || proxies.front().type() != QNetworkProxy::Socks5Proxy ||
++           proxies.front().hostName() != QStringLiteral("127.0.0.1") || !proxies.front().port())
++        {
++            resolve({});
++            return;
++        }
++        // Keep this proxy even if a disconnect changes ApiNetwork's factory.
++        // A closed local proxy must fail rather than fall back to the ISP route.
++        _network.reset(TestShim::create<QNetworkAccessManager>());
++        _network->setProxy(proxies.front());
++        const std::array<QString, 2> urls{{QStringLiteral("https://checkip.amazonaws.com/"),
++                                         QStringLiteral("https://icanhazip.com/")}};
++        for(unsigned i = 0; i < urls.size(); ++i)
++        {
++            QNetworkRequest request{QUrl{urls[i]}};
++            request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
++                                 QNetworkRequest::ManualRedirectPolicy);
++            auto *reply = _network->get(request);
++            reply->setReadBufferSize(65);
++            QTimer::singleShot(7000, reply, &QNetworkReply::abort);
++            connect(reply, &QNetworkReply::readyRead, this, [reply]
++            {
++                if(reply->bytesAvailable() > 64)
++                    reply->abort();
++            });
++            connect(reply, &QNetworkReply::finished, this, [this, i, reply]
++            {
++                if(reply->error() == QNetworkReply::NoError &&
++                   reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200)
++                    _responses[i] = reply->read(65);
++                reply->deleteLater();
++                if(++_completed == _responses.size())
++                    resolve(confirmed(_responses[0], _responses[1], _ispAddress));
++            });
++        }
++    }
++private:
++    QString _ispAddress;
++    unsigned _completed{0};
++    std::array<QByteArray, 2> _responses;
++    std::unique_ptr<QNetworkAccessManager> _network;
++};
++}
+diff --git a/daemon/src/vpnrecoverypolicy.h b/daemon/src/vpnrecoverypolicy.h
+new file mode 100644
+index 0000000..83ce9f0
+--- /dev/null
++++ b/daemon/src/vpnrecoverypolicy.h
+@@ -0,0 +1,45 @@
++#pragma once
++
++#include <common/src/builtin/error.h>
++#include <algorithm>
++#include <chrono>
++
++namespace VpnRecovery
++{
++    constexpr std::chrono::seconds statusReadTimeout{3};
++
++    class StatsFailures
++    {
++    public:
++        bool retry(bool connected, Error::Code code)
++        {
++            if(!connected || code != Error::Code::TaskTimedOut)
++            {
++                reset();
++                return false;
++            }
++            return ++_timeouts < 3;
++        }
++        void reset() { _timeouts = 0; }
++        unsigned count() const { return _timeouts; }
++    private:
++        unsigned _timeouts{0};
++    };
++
++    class ForwardingRetries
++    {
++    public:
++        void failed()
++        {
++            ++_failures;
++            _delay = std::min(_delay * 2, 60000);
++        }
++        void reset() { _failures = 0; _delay = 5000; }
++        int delay() const { return _delay; }
++        unsigned failures() const { return _failures; }
++        bool persistent() const { return _failures >= 5; }
++    private:
++        unsigned _failures{0};
++        int _delay{5000};
++    };
++}
+diff --git a/daemon/src/win/wg_service_cli_task.cpp b/daemon/src/win/wg_service_cli_task.cpp
+index b8f6fd9..97931b4 100644
+--- a/daemon/src/win/wg_service_cli_task.cpp
++++ b/daemon/src/win/wg_service_cli_task.cpp
+@@ -19,6 +19,7 @@
+ #include <common/src/common.h>
+ #include "wg_service_cli_task.h"
+ #include "wg_service_json.h"
++#include "../vpnrecoverypolicy.h"
+ #include <QTimer>
+ #include <chrono>
+ #include <common/src/builtin/path.h>
+@@ -26,7 +27,7 @@
+ namespace
+ {
+ // Timeout for wgservice.exe execution
+-constexpr std::chrono::seconds CommandTimeout{2};
++constexpr auto CommandTimeout = VpnRecovery::statusReadTimeout;
+ }
+ 
+ WgServiceCliTask::WgServiceCliTask(QString interfaceName)
+@@ -89,7 +90,7 @@ void WgServiceCliTask::executeCommand()
+                     return;
+                 }
+ 
+-                qDebug() << "wgservice.exe output:" << jsonOutput.data();
++                qDebug() << "WireGuard status JSON received, bytes:" << jsonOutput.size();
+ 
+                 // Parse JSON using the WgServiceJson namespace utilities
+                 auto pStatus = WgServiceJson::parseWgServiceJson(jsonOutput);
+@@ -135,8 +136,9 @@ void WgServiceCliTask::executeCommand()
+         }
+ 
+         qWarning() << "wgservice.exe timed out after" << CommandTimeout.count() << "seconds";
++        // Classify the deadline before killing the process emits error signals.
++        reject({HERE, Error::Code::TaskTimedOut});
+         _process->kill();
+-        reject({HERE, Error::Code::WireguardNotResponding});
+     });
+ 
+     // Build command: wgservice.exe /getconfig <interfaceName>
+diff --git a/daemon/src/wireguardmethod.cpp b/daemon/src/wireguardmethod.cpp
+index 351cd11..5e00106 100644
+--- a/daemon/src/wireguardmethod.cpp
++++ b/daemon/src/wireguardmethod.cpp
+@@ -20,6 +20,7 @@
+ #line SOURCE_FILE("wireguardmethod.cpp")
+ 
+ #include "wireguardmethod.h"
++#include "vpnrecoverypolicy.h"
+ #include "daemon.h"
+ #include "apiclient.h"
+ #include "wireguardbackend.h"
+@@ -80,7 +81,11 @@ namespace
+     const std::chrono::seconds firstHandshakeTimeout{10};
+ 
+     // Fetching stats must complete within this timeout
++    #ifdef Q_OS_WIN
++    constexpr auto statFetchTimeout = VpnRecovery::statusReadTimeout;
++#else
+     const std::chrono::seconds statFetchTimeout{1};
++#endif
+ 
+     // If no handshake occurs for this amount of time, the connection is
+     // abandoned.
+@@ -240,6 +245,7 @@ private:
+     QTimer _firstHandshakeTimer;
+     // Stats timer - started when WG interface is configured
+     QTimer _statsTimer;
++    VpnRecovery::StatsFailures _statsFailures;
+     // Connection configuration
+     ConnectionConfig _connectionConfig;
+     // The address of the VPN host
+@@ -1040,10 +1046,20 @@ void WireguardMethod::updateStats()
+                 if(err)
+                 {
+                     qWarning() << "Failed to fetch device stats:" << err;
++#ifdef Q_OS_WIN
++                    if(_statsFailures.retry(state() == State::Connected, err.code()))
++                    {
++                        qWarning() << "Transient stats timeout; keep tunnel connected, consecutive failures:"
++                                   << _statsFailures.count();
++                        return;
++                    }
++#endif
+                     raiseError(err);
+                     return;
+                 }
+ 
++                _statsFailures.reset();
++
+                 // Add up bytecounts
+                 quint64 rx{0}, tx{0};
+                 for(auto pPeer = pDev->first_peer; pPeer; pPeer = pPeer->next_peer)
+diff --git a/rake/product/unittest.rb b/rake/product/unittest.rb
+index 7f0c3d0..5d617c7 100644
+--- a/rake/product/unittest.rb
++++ b/rake/product/unittest.rb
+@@ -48,6 +48,8 @@ module PiaUnitTest
+         if Build.windows?
+             t << 'wfp_filters'
+             t << 'wgservicejson'
++            t << 'wgrecovery'
++            t << 'vpnipdisplay'
+         elsif Build.linux?
+             t << 'core_fs'
+             t << 'splitdnsinfo'
+diff --git a/tests/fixtures/WgStatusFixture.cs b/tests/fixtures/WgStatusFixture.cs
+new file mode 100644
+index 0000000..b243941
+--- /dev/null
++++ b/tests/fixtures/WgStatusFixture.cs
+@@ -0,0 +1,12 @@
++using System;
++using System.Threading;
++class StatusFixture {
++    static int Main() {
++        string mode=Environment.GetEnvironmentVariable("PIA_WG_FIXTURE_MODE");
++        if(mode=="slow") Thread.Sleep(5000);
++        if(mode=="between-deadlines") Thread.Sleep(2100);
++        if(mode=="crash") return 7;
++        Console.WriteLine(mode=="bad-json" ? "{}" : "{\"name\":\"fixture\",\"peers\":[]}");
++        return 0;
++    }
++}
+diff --git a/tests/tst_portforwarder.cpp b/tests/tst_portforwarder.cpp
+index c044bdd..53609f1 100644
+--- a/tests/tst_portforwarder.cpp
++++ b/tests/tst_portforwarder.cpp
+@@ -113,6 +113,57 @@ private slots:
+         TestShim::installMock<QNetworkAccessManager, MockNetworkManager>();
+     }
+ 
++    void testTokenTimeoutRequestsRetry()
++    {
++        TestPortForwarder forwarder;
++        auto cleanup = raii_sentinel([]{MockNetworkManager::clearQueuedReplies();});
++        for(int i = 0; i < 8; ++i)
++            MockNetworkManager::enqueueReply();
++        PortForwardRequestModern request{forwarder, forwarder, forwarder, forwarder};
++        int observed = -1;
++        connect(&request, &PortForwardRequest::stateUpdated, &request,
++                [&observed](PortForwardRequest::State state, int){observed = static_cast<int>(state);});
++        QTRY_COMPARE_WITH_TIMEOUT(observed, static_cast<int>(PortForwardRequest::State::Retry), 15000);
++    }
++
++    void testAuthenticationFailureRemainsTerminal()
++    {
++        TestPortForwarder forwarder;
++        auto cleanup = raii_sentinel([]{MockNetworkManager::clearQueuedReplies();});
++        auto reply = MockNetworkManager::enqueueReply();
++        QSignalSpy consumed{&MockNetworkManager::_replyConsumed, &ReplyConsumedSignal::signal};
++        PortForwardRequestModern request{forwarder, forwarder, forwarder, forwarder};
++        int observed = -1;
++        connect(&request, &PortForwardRequest::stateUpdated, &request,
++                [&observed](PortForwardRequest::State state, int){observed = static_cast<int>(state);});
++        QVERIFY(consumed.wait(1000));
++        reply->finishAuthError();
++        QTRY_COMPARE_WITH_TIMEOUT(observed, static_cast<int>(PortForwardRequest::State::Failed), 1000);
++    }
++
++    void testBindTransportFailurePreservesLease()
++    {
++        TestPortForwarder forwarder;
++        auto cleanup = raii_sentinel([]{MockNetworkManager::clearQueuedReplies();});
++        const auto payload = QString::fromUtf8(buildPfPayload(59906, std::chrono::hours{24*30}));
++        forwarder.portForwardPayload(payload);
++        forwarder.portForwardSignature(QStringLiteral("test-signature"));
++        auto first = MockNetworkManager::enqueueReply();
++        auto second = MockNetworkManager::enqueueReply();
++        QSignalSpy consumed{&MockNetworkManager::_replyConsumed, &ReplyConsumedSignal::signal};
++        PortForwardRequestModern request{forwarder, forwarder, forwarder, forwarder};
++        int observed = -1;
++        connect(&request, &PortForwardRequest::stateUpdated, &request,
++                [&observed](PortForwardRequest::State state, int){observed = static_cast<int>(state);});
++        QVERIFY(consumed.wait(1000));
++        first->finishNetError();
++        QVERIFY(consumed.wait(1000));
++        second->finishNetError();
++        QTRY_COMPARE_WITH_TIMEOUT(observed, static_cast<int>(PortForwardRequest::State::Retry), 1000);
++        QCOMPARE(forwarder.portForwardPayload(), payload);
++        QCOMPARE(forwarder.portForwardSignature(), QStringLiteral("test-signature"));
++    }
++
+     // Verify that PortForwarder requests a port when the feature is enabled,
+     // then the VPN is connected
+     void testEnabledConnect()
+diff --git a/tests/tst_vpnipdisplay.cpp b/tests/tst_vpnipdisplay.cpp
+new file mode 100644
+index 0000000..f56148d
+--- /dev/null
++++ b/tests/tst_vpnipdisplay.cpp
+@@ -0,0 +1,156 @@
++#include <daemon/src/vpnipdisplay.h>
++#include "src/mocknetwork.h"
++#include <QtTest>
++
++namespace
++{
++struct Response { QByteArray body; int status{200}; bool sslError{false}; bool hang{false}; };
++class Reply : public MockNetworkReply
++{
++public:
++    Reply(const Response &response) : MockNetworkReply{response.body}
++    {
++        setAttribute(QNetworkRequest::HttpStatusCodeAttribute, response.status);
++        if(response.sslError)
++            setError(QNetworkReply::SslHandshakeFailedError, QStringLiteral("test TLS failure"));
++        if(!response.hang)
++            queueFinished();
++    }
++    void abort() override
++    {
++        setError(QNetworkReply::OperationCanceledError, QStringLiteral("test aborted"));
++        emit finished();
++    }
++};
++class Network : public QNetworkAccessManager
++{
++public:
++    inline static std::array<Response, 2> responses;
++    inline static QList<QNetworkRequest> requests;
++    inline static QList<QNetworkProxy> proxies;
++    inline static QList<QPointer<Reply>> replies;
++    QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override
++    {
++        const auto index = requests.size();
++        requests.append(request);
++        proxies.append(proxy());
++        auto *reply = new Reply{responses[std::min(index, qsizetype{1})]};
++        reply->setParent(this);
++        replies.append(reply);
++        return reply;
++    }
++};
++}
++
++class tst_vpnipdisplay : public QObject
++{
++    Q_OBJECT
++private slots:
++    void initTestCase()
++    {
++        TestShim::installMock<QNetworkAccessManager, Network>();
++    }
++    void init()
++    {
++        Network::requests.clear();
++        Network::proxies.clear();
++        Network::replies.clear();
++        Network::responses = {{Response{"8.8.8.8\n"}, Response{"8.8.8.8\n"}}};
++        ApiNetwork::instance()->setProxy(QNetworkProxy{QNetworkProxy::Socks5Proxy,
++                                                       QStringLiteral("127.0.0.1"), 1080});
++    }
++    void observations_data()
++    {
++        QTest::addColumn<QByteArray>("first");
++        QTest::addColumn<QByteArray>("second");
++        QTest::addColumn<QString>("isp");
++        QTest::addColumn<int>("status");
++        QTest::addColumn<bool>("tlsFailure");
++        QTest::addColumn<QString>("expected");
++        const QByteArray ip{"8.8.8.8"};
++        auto row = [&](const char *name, QByteArray a, QByteArray b, QString expected = {},
++                       QString isp = {}, int status = 200, bool tls = false)
++        { QTest::newRow(name) << a << b << isp << status << tls << expected; };
++        row("independent-agreement", ip+"\r\n", ip+"\n", QString::fromLatin1(ip));
++        row("destination-disagreement", ip, "8.8.4.4");
++        row("empty-response", {}, ip);
++        row("HTML-response", "<html>8.8.8.8</html>", ip);
++        row("oversized-response", QByteArray(65, ' ')+ip, ip);
++        row("noncanonical-address", "08.8.8.8", "08.8.8.8");
++        row("invalid-octet", "8.8.8.999", "8.8.8.999");
++        row("IPv6-response", "2606:4700::1111", "2606:4700::1111");
++        row("mapped-IPv6-response", "::ffff:8.8.8.8", "::ffff:8.8.8.8");
++        row("private-address", "192.168.1.2", "192.168.1.2");
++        row("private-10", "10.1.2.3", "10.1.2.3");
++        row("private-172", "172.16.1.2", "172.16.1.2");
++        row("CGN-address", "100.64.1.2", "100.64.1.2");
++        row("link-local", "169.254.1.2", "169.254.1.2");
++        row("loopback", "127.0.0.1", "127.0.0.1");
++        row("multicast", "224.0.0.1", "224.0.0.1");
++        row("documentation-address", "203.0.113.2", "203.0.113.2");
++        row("known-ISP-address", ip, ip, {}, QString::fromLatin1(ip));
++        row("redirect-not-followed", ip, ip, {}, {}, 302);
++        row("server-error", ip, ip, {}, {}, 503);
++        row("TLS-failure", ip, ip, {}, {}, 200, true);
++    }
++    void observations()
++    {
++        QFETCH(QByteArray, first); QFETCH(QByteArray, second); QFETCH(QString, isp);
++        QFETCH(int, status); QFETCH(bool, tlsFailure); QFETCH(QString, expected);
++        Network::responses = {{Response{first, status, tlsFailure}, Response{second}}};
++        bool done = false;
++        QString result;
++        auto task = Async<VpnIpDisplay::Probe>::create(isp);
++        task->notify(this, [&](const Error &err, const QString &address)
++        { QVERIFY(!err); result = address; done = true; });
++        QTRY_VERIFY(done);
++        QCOMPARE(result, expected);
++        QCOMPARE(Network::requests.size(), 2);
++        QCOMPARE(Network::requests[0].url(), QUrl{QStringLiteral("https://checkip.amazonaws.com/")});
++        QCOMPARE(Network::requests[1].url(), QUrl{QStringLiteral("https://icanhazip.com/")});
++        for(int i=0; i<Network::requests.size(); ++i)
++        {
++            QVERIFY(!Network::requests[i].hasRawHeader("Authorization"));
++            QVERIFY(!Network::requests[i].hasRawHeader("Cookie"));
++            QCOMPARE(Network::requests[i].attribute(QNetworkRequest::RedirectPolicyAttribute).toInt(),
++                     int(QNetworkRequest::ManualRedirectPolicy));
++            QCOMPARE(Network::proxies[i].type(), QNetworkProxy::Socks5Proxy);
++            QCOMPARE(Network::proxies[i].hostName(), QStringLiteral("127.0.0.1"));
++            QCOMPARE(Network::proxies[i].port(), quint16{1080});
++        }
++    }
++    void refusesUnboundRequests()
++    {
++        ApiNetwork::instance()->setProxy({});
++        auto task = Async<VpnIpDisplay::Probe>::create(QString{});
++        bool done = false;
++        task->notify(this, [&](const Error &err, const QString &address)
++        { QVERIFY(!err); QVERIFY(address.isEmpty()); done = true; });
++        QTRY_VERIFY(done);
++        QVERIFY(Network::requests.isEmpty());
++    }
++    void boundedTimeoutAndNoDirectFallback()
++    {
++        for(auto &response : Network::responses) response.hang = true;
++        auto task = Async<VpnIpDisplay::Probe>::create(QString{});
++        ApiNetwork::instance()->setProxy({});
++        bool done = false;
++        task->notify(this, [&](const Error &err, const QString &address)
++        { QVERIFY(!err); QVERIFY(address.isEmpty()); done = true; });
++        QTRY_VERIFY_WITH_TIMEOUT(done, 8500);
++        QCOMPARE(Network::requests.size(), 2);
++        for(const auto &proxy : Network::proxies)
++            QCOMPARE(proxy.type(), QNetworkProxy::Socks5Proxy);
++    }
++    void cancellationDestroysOutstandingReplies()
++    {
++        for(auto &response : Network::responses) response.hang = true;
++        auto task = Async<VpnIpDisplay::Probe>::create(QString{});
++        QCOMPARE(Network::replies.size(), 2);
++        task.abandon();
++        for(const auto &reply : Network::replies)
++            QTRY_VERIFY(reply.isNull());
++    }
++};
++QTEST_GUILESS_MAIN(tst_vpnipdisplay)
++#include TEST_MOC
+diff --git a/tests/tst_wgrecovery.cpp b/tests/tst_wgrecovery.cpp
+new file mode 100644
+index 0000000..9798948
+--- /dev/null
++++ b/tests/tst_wgrecovery.cpp
+@@ -0,0 +1,107 @@
++#include "daemon/src/vpnrecoverypolicy.h"
++#include "daemon/src/win/wg_service_cli_task.h"
++#include <common/src/async.h>
++#include <common/src/builtin/path.h>
++#include <QtTest>
++#include <QElapsedTimer>
++
++class tst_wgrecovery : public QObject
++{
++    Q_OBJECT
++    Path _original;
++    QString _fixture;
++private slots:
++    void initTestCase()
++    {
++        _original = Path::WireguardServiceExecutable;
++        _fixture = QString::fromUtf8(qgetenv("PIA_WG_TEST_HELPER"));
++        QVERIFY2(QFileInfo::exists(_fixture), "PIA_WG_TEST_HELPER must name the isolated fixture executable");
++    }
++    void init()
++    {
++        Path::WireguardServiceExecutable = _fixture;
++        qunsetenv("PIA_WG_FIXTURE_MODE");
++    }
++    void cleanup()
++    {
++        Path::WireguardServiceExecutable = _original;
++        qunsetenv("PIA_WG_FIXTURE_MODE");
++    }
++    void timeoutToleranceStopsOnThirdFailure()
++    {
++        VpnRecovery::StatsFailures policy;
++        QVERIFY(policy.retry(true, Error::Code::TaskTimedOut));
++        QVERIFY(policy.retry(true, Error::Code::TaskTimedOut));
++        QVERIFY(!policy.retry(true, Error::Code::TaskTimedOut));
++        QCOMPARE(policy.count(), 3u);
++    }
++    void successResetsFailureStreak()
++    {
++        VpnRecovery::StatsFailures policy;
++        QVERIFY(policy.retry(true, Error::Code::TaskTimedOut));
++        QVERIFY(policy.retry(true, Error::Code::TaskTimedOut));
++        policy.reset();
++        QVERIFY(policy.retry(true, Error::Code::TaskTimedOut));
++        QCOMPARE(policy.count(), 1u);
++    }
++    void fatalBackendErrorsAreNotTolerated()
++    {
++        VpnRecovery::StatsFailures policy;
++        QVERIFY(!policy.retry(true, Error::Code::WireguardNotResponding));
++        QVERIFY(!policy.retry(true, Error::Code::WireguardDeviceLost));
++        QVERIFY(!policy.retry(false, Error::Code::TaskTimedOut));
++    }
++    void forwardingExposesPersistentFailureAndResets()
++    {
++        VpnRecovery::ForwardingRetries policy;
++        const int expected[] = {10000, 20000, 40000, 60000, 60000};
++        for(unsigned i=0; i<5; ++i)
++        {
++            policy.failed();
++            QCOMPARE(policy.delay(), expected[i]);
++            QCOMPARE(policy.persistent(), i == 4);
++        }
++        for(int i=0; i<10; ++i) policy.failed();
++        QCOMPARE(policy.delay(), 60000);
++        policy.reset();
++        QCOMPARE(policy.delay(), 5000);
++        QCOMPARE(policy.failures(), 0u);
++        QVERIFY(!policy.persistent());
++    }
++    void realStatusCommand_data()
++    {
++        QTest::addColumn<QByteArray>("mode");
++        QTest::addColumn<bool>("expectedFailure");
++        QTest::addColumn<int>("expectedError");
++        QTest::newRow("fast-response") << QByteArray{"ok"} << false << 0;
++        QTest::newRow("between-old-and-new-deadlines") << QByteArray{"between-deadlines"} << false << 0;
++        QTest::newRow("command-timeout") << QByteArray{"slow"} << true << static_cast<int>(Error::Code::TaskTimedOut);
++        QTest::newRow("process-exit-failure") << QByteArray{"crash"} << true << static_cast<int>(Error::Code::WireguardNotResponding);
++        QTest::newRow("invalid-json") << QByteArray{"bad-json"} << true << static_cast<int>(Error::Code::WireguardNotResponding);
++        QTest::newRow("missing-executable") << QByteArray{"missing"} << true << static_cast<int>(Error::Code::WireguardNotResponding);
++    }
++    void realStatusCommand()
++    {
++        QFETCH(QByteArray, mode);
++        QFETCH(bool, expectedFailure);
++        QFETCH(int, expectedError);
++        qputenv("PIA_WG_FIXTURE_MODE", mode);
++        if(mode == "missing") Path::WireguardServiceExecutable = _fixture + ".missing";
++        bool done{false}, failed{false}, returnedDevice{false};
++        int code{-1};
++        auto task = Async<WgServiceCliTask>::create(QStringLiteral("fixture"));
++        task->notify(this, [&](const Error &err, const std::shared_ptr<WgDevStatus> &dev)
++        {
++            failed = !!err;
++            code = static_cast<int>(err.code());
++            returnedDevice = !!dev;
++            done = true;
++        });
++        QTRY_VERIFY_WITH_TIMEOUT(done, 6500);
++        QCOMPARE(failed, expectedFailure);
++        if(failed) QCOMPARE(code, expectedError);
++        else QVERIFY(returnedDevice);
++    }
++};
++QTEST_GUILESS_MAIN(tst_wgrecovery)
++#include TEST_MOC

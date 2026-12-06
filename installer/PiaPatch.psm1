@@ -92,6 +92,20 @@ function Test-PiaTarget {
     return $current
 }
 
+function Set-PiaServiceFile([string]$Source, [string]$Target, [string]$ExpectedHash) {
+    $pending = $Target + '.pending-' + [guid]::NewGuid().ToString('N')
+    $replaced = $Target + '.replaced-' + [guid]::NewGuid().ToString('N')
+    try {
+        [IO.File]::Copy($Source, $pending, $false)
+        if ((Get-PiaHash $pending) -ne $ExpectedHash) {
+            throw 'Staged service hash verification failed.'
+        }
+        [IO.File]::Replace($pending, $Target, $replaced)
+        Remove-Item -LiteralPath $replaced -Force
+    } finally {
+        if (Test-Path -LiteralPath $pending) { Remove-Item -LiteralPath $pending -Force }
+    }
+}
 function Invoke-PiaPatch {
     [CmdletBinding()]
     param(
@@ -128,8 +142,8 @@ function Invoke-PiaPatch {
         if ((Get-PiaHash $target) -ne $current) { throw 'PIA changed during installation. No replacement was made.' }
         $replacement = if ($Restore) { $backup } else { $payload }
         $writeAttempted = $true
-        Copy-Item -LiteralPath $replacement -Destination $target -Force
         $expected = if ($Restore) { $manifest.OriginalSHA256 } else { $manifest.PatchedSHA256 }
+        Set-PiaServiceFile -Source $replacement -Target $target -ExpectedHash $expected
         if ((Get-PiaHash $target) -ne $expected) { throw 'Installed service hash verification failed.' }
         Start-PiaService
         Write-Output $(if ($Restore) { 'Original PIA service restored and running.' } else { 'Retry patch installed; PIA service is running. Check the forwarded port in PIA.' })
@@ -138,7 +152,7 @@ function Invoke-PiaPatch {
         if ($writeAttempted) {
             try {
                 Stop-PiaService
-                Copy-Item -LiteralPath $backup -Destination $target -Force
+                Set-PiaServiceFile -Source $backup -Target $target -ExpectedHash $manifest.OriginalSHA256
                 if ((Get-PiaHash $target) -ne $manifest.OriginalSHA256) { throw 'Rollback hash verification failed.' }
                 Start-PiaService
                 Write-Warning 'Installation failed. The original service was restored and restarted.'

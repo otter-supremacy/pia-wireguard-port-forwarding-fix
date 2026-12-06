@@ -1,0 +1,112 @@
+********* Start testing of tst_portforwarder *********
+Config: Using QtTest library 6.2.4, Qt 6.2.4 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2019), windows 10
+PASS   : tst_portforwarder::initTestCase()
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Loaded libcrypto from "libcrypto-3-x64.dll"
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Loaded OpenSSL 3.1.5
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Check that the loaded OpenSSL version matches the one below
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry()    OpenSSL 3.1.5 30 Jan 2024
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry()    compiler: gcc -m64 -Wall -O3 -DL_ENDIAN -DOPENSSL_PIC -DUNICODE -D_UNICODE -DWIN32_LEAN_AND_MEAN -D_MT -DOPENSSL_BUILDING_OPENSSL -DNDEBUG -DOPENSSL_API_COMPAT=10101
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry()    built on: Wed May  8 09:07:14 2024 UTC
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry()    platform: mingw64
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry()    OPENSSLDIR: ""
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry()    ENGINESDIR: "C:Program FilesPrivate Internet Access OPENSSLDIR=C:Program FilesPrivate Internet Access LIBDIR=lib//engines-3"
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Can't read CA cert data
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Don't have a PF token yet, request one
+QDEBUG : tst_portforwarder::testTokenTimeoutRequestsRetry() requesting: "https://10.0.0.1:19999/getSignature?token=..."
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Starting request 1 for resource "getSignature?token=..." with timeout 2 sec
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Request for "getSignature?token=..." - 0  - error code: QNetworkReply::OperationCanceledError
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Could not request "getSignature?token=..." due to error: QNetworkReply::OperationCanceledError
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Attempt for "getSignature?token=..." failed with error "Unknown error code 1200: ApiNetworkError" [??.networktaskwithretry] <SOURCE>/common/src/networktaskwithretry.cpp:320
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Wait 0.004 sec before attempt 2 for "getSignature?token=..." ( 2 sec total delay)
+QDEBUG : tst_portforwarder::testTokenTimeoutRequestsRetry() requesting: "https://10.0.0.1:19999/getSignature?token=..."
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Starting request 2 for resource "getSignature?token=..." with timeout 2 sec
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Request for "getSignature?token=..." - 0  - error code: QNetworkReply::OperationCanceledError
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Could not request "getSignature?token=..." due to error: QNetworkReply::OperationCanceledError
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Attempt for "getSignature?token=..." failed with error "Unknown error code 1200: ApiNetworkError" [??.networktaskwithretry] <SOURCE>/common/src/networktaskwithretry.cpp:320
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Interval of 4 sec has already elapsed for attempt 3 for "getSignature?token=..." ( 2.009 sec elapsed)
+QDEBUG : tst_portforwarder::testTokenTimeoutRequestsRetry() requesting: "https://10.0.0.1:19999/getSignature?token=..."
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Starting request 3 for resource "getSignature?token=..." with timeout 4 sec
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Request for "getSignature?token=..." - 0  - error code: QNetworkReply::OperationCanceledError
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Could not request "getSignature?token=..." due to error: QNetworkReply::OperationCanceledError
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Attempt for "getSignature?token=..." failed with error "Unknown error code 1200: ApiNetworkError" [??.networktaskwithretry] <SOURCE>/common/src/networktaskwithretry.cpp:320
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Interval of 8 sec has already elapsed for attempt 4 for "getSignature?token=..." ( 4.013 sec elapsed)
+QDEBUG : tst_portforwarder::testTokenTimeoutRequestsRetry() requesting: "https://10.0.0.1:19999/getSignature?token=..."
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Reduce limit for attempt 4 for "getSignature?token=..." to 2.962 sec from 8 sec - would have exceeded limit
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Starting request 4 for resource "getSignature?token=..." with timeout 2.962 sec
+QINFO  : tst_portforwarder::testTokenTimeoutRequestsRetry() Request for "getSignature?token=..." - 0  - error code: QNetworkReply::OperationCanceledError
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Could not request "getSignature?token=..." due to error: QNetworkReply::OperationCanceledError
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Attempt for "getSignature?token=..." failed with error "Unknown error code 1200: ApiNetworkError" [??.networktaskwithretry] <SOURCE>/common/src/networktaskwithretry.cpp:320
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Request for resource "getSignature?token=..." failed after 11.016 sec ( 4 attempts)
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Request for resource "getSignature?token=..." failed, returning error 1200
+QWARN  : tst_portforwarder::testTokenTimeoutRequestsRetry() Unable to obtain PF token: "Unknown error code 1200: ApiNetworkError" [??.networktaskwithretry] <SOURCE>/common/src/networktaskwithretry.cpp:113
+PASS   : tst_portforwarder::testTokenTimeoutRequestsRetry()
+QWARN  : tst_portforwarder::testAuthenticationFailureRemainsTerminal() Can't read CA cert data
+QINFO  : tst_portforwarder::testAuthenticationFailureRemainsTerminal() Don't have a PF token yet, request one
+QDEBUG : tst_portforwarder::testAuthenticationFailureRemainsTerminal() requesting: "https://10.0.0.1:19999/getSignature?token=..."
+QINFO  : tst_portforwarder::testAuthenticationFailureRemainsTerminal() Starting request 1 for resource "getSignature?token=..." with timeout 2 sec
+QINFO  : tst_portforwarder::testAuthenticationFailureRemainsTerminal() Request for "getSignature?token=..." - 0  - error code: 204
+QWARN  : tst_portforwarder::testAuthenticationFailureRemainsTerminal() Could not request "getSignature?token=..." due to invalid credentials
+QWARN  : tst_portforwarder::testAuthenticationFailureRemainsTerminal() Unable to obtain PF token: "Unknown error code 1203: ApiUnauthorizedError" [??.networktaskwithretry] <SOURCE>/common/src/networktaskwithretry.cpp:266
+PASS   : tst_portforwarder::testAuthenticationFailureRemainsTerminal()
+QWARN  : tst_portforwarder::testBindTransportFailurePreservesLease() Can't read CA cert data
+QINFO  : tst_portforwarder::testBindTransportFailurePreservesLease() Already have existing token, bind port on this server
+QDEBUG : tst_portforwarder::testBindTransportFailurePreservesLease() requesting: "https://10.0.0.1:19999/bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testBindTransportFailurePreservesLease() Begin attempt 1 for resource "bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testBindTransportFailurePreservesLease() Request for "bindPort?payload=...&signature=..." - 0  - error code: 99
+QWARN  : tst_portforwarder::testBindTransportFailurePreservesLease() Could not request "bindPort?payload=...&signature=..." due to error: 99
+QWARN  : tst_portforwarder::testBindTransportFailurePreservesLease() Attempt for "bindPort?payload=...&signature=..." failed with error "Unknown error code 1200: ApiNetworkError" [??.networktaskwithretry] <SOURCE>/common/src/networktaskwithretry.cpp:320
+QINFO  : tst_portforwarder::testBindTransportFailurePreservesLease() Attempt 1 for resource "bindPort?payload=...&signature=..." failed, retry
+QDEBUG : tst_portforwarder::testBindTransportFailurePreservesLease() requesting: "https://10.0.0.1:19999/bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testBindTransportFailurePreservesLease() Begin attempt 2 for resource "bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testBindTransportFailurePreservesLease() Request for "bindPort?payload=...&signature=..." - 0  - error code: 99
+QWARN  : tst_portforwarder::testBindTransportFailurePreservesLease() Could not request "bindPort?payload=...&signature=..." due to error: 99
+QWARN  : tst_portforwarder::testBindTransportFailurePreservesLease() Attempt for "bindPort?payload=...&signature=..." failed with error "Unknown error code 1200: ApiNetworkError" [??.networktaskwithretry] <SOURCE>/common/src/networktaskwithretry.cpp:320
+QWARN  : tst_portforwarder::testBindTransportFailurePreservesLease() Request for resource "bindPort?payload=...&signature=..." failed after 2 attempts
+QWARN  : tst_portforwarder::testBindTransportFailurePreservesLease() Request for resource "bindPort?payload=...&signature=..." failed, returning error 1200
+QWARN  : tst_portforwarder::testBindTransportFailurePreservesLease() Bind failed due to error: "Unknown error code 1200: ApiNetworkError" [??.networktaskwithretry] <SOURCE>/common/src/networktaskwithretry.cpp:113
+PASS   : tst_portforwarder::testBindTransportFailurePreservesLease()
+QWARN  : tst_portforwarder::testEnabledConnect() Can't read CA cert data
+QINFO  : tst_portforwarder::testEnabledConnect() Don't have a PF token yet, request one
+QDEBUG : tst_portforwarder::testEnabledConnect() requesting: "https://10.0.0.1:19999/getSignature?token=..."
+QINFO  : tst_portforwarder::testEnabledConnect() Starting request 1 for resource "getSignature?token=..." with timeout 2 sec
+QINFO  : tst_portforwarder::testEnabledConnect() Request for "getSignature?token=..." - 0  - error code: QNetworkReply::NoError
+QINFO  : tst_portforwarder::testEnabledConnect() Obtained token, bind port on this server
+QDEBUG : tst_portforwarder::testEnabledConnect() requesting: "https://10.0.0.1:19999/bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testEnabledConnect() Begin attempt 1 for resource "bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testEnabledConnect() Request for "bindPort?payload=...&signature=..." - 0  - error code: QNetworkReply::NoError
+QINFO  : tst_portforwarder::testEnabledConnect() Server accepted PF bind, message: "unit test"
+PASS   : tst_portforwarder::testEnabledConnect()
+QWARN  : tst_portforwarder::testConnectedEnable() Can't read CA cert data
+PASS   : tst_portforwarder::testConnectedEnable()
+QWARN  : tst_portforwarder::testNoOps() Can't read CA cert data
+PASS   : tst_portforwarder::testNoOps()
+QWARN  : tst_portforwarder::testReconnect() Can't read CA cert data
+QINFO  : tst_portforwarder::testReconnect() Don't have a PF token yet, request one
+QDEBUG : tst_portforwarder::testReconnect() requesting: "https://10.0.0.1:19999/getSignature?token=..."
+QINFO  : tst_portforwarder::testReconnect() Starting request 1 for resource "getSignature?token=..." with timeout 2 sec
+QINFO  : tst_portforwarder::testReconnect() Request for "getSignature?token=..." - 0  - error code: QNetworkReply::NoError
+QINFO  : tst_portforwarder::testReconnect() Obtained token, bind port on this server
+QDEBUG : tst_portforwarder::testReconnect() requesting: "https://10.0.0.1:19999/bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testReconnect() Begin attempt 1 for resource "bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testReconnect() Request for "bindPort?payload=...&signature=..." - 0  - error code: QNetworkReply::NoError
+QINFO  : tst_portforwarder::testReconnect() Server accepted PF bind, message: "unit test"
+QINFO  : tst_portforwarder::testReconnect() Already have existing token, bind port on this server
+QDEBUG : tst_portforwarder::testReconnect() requesting: "https://10.0.0.1:19999/bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testReconnect() Begin attempt 1 for resource "bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testReconnect() Request for "bindPort?payload=...&signature=..." - 0  - error code: QNetworkReply::NoError
+QINFO  : tst_portforwarder::testReconnect() Server accepted PF bind, message: "unit test"
+PASS   : tst_portforwarder::testReconnect()
+QWARN  : tst_portforwarder::testConnectedToggle() Can't read CA cert data
+QINFO  : tst_portforwarder::testConnectedToggle() Don't have a PF token yet, request one
+QDEBUG : tst_portforwarder::testConnectedToggle() requesting: "https://10.0.0.1:19999/getSignature?token=..."
+QINFO  : tst_portforwarder::testConnectedToggle() Starting request 1 for resource "getSignature?token=..." with timeout 2 sec
+QINFO  : tst_portforwarder::testConnectedToggle() Request for "getSignature?token=..." - 0  - error code: QNetworkReply::NoError
+QINFO  : tst_portforwarder::testConnectedToggle() Obtained token, bind port on this server
+QDEBUG : tst_portforwarder::testConnectedToggle() requesting: "https://10.0.0.1:19999/bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testConnectedToggle() Begin attempt 1 for resource "bindPort?payload=...&signature=..."
+QINFO  : tst_portforwarder::testConnectedToggle() Request for "bindPort?payload=...&signature=..." - 0  - error code: QNetworkReply::NoError
+QINFO  : tst_portforwarder::testConnectedToggle() Server accepted PF bind, message: "unit test"
+PASS   : tst_portforwarder::testConnectedToggle()
+PASS   : tst_portforwarder::cleanupTestCase()
+Totals: 10 passed, 0 failed, 0 skipped, 0 blacklisted, 11583ms
+********* Finished testing of tst_portforwarder *********

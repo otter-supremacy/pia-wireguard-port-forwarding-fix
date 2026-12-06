@@ -1,51 +1,37 @@
-# Source for the v0.3.0 Windows installer and service
+# Source for both v0.4.0 variants
 
-The service source is PIA desktop commit 13fc29e12f0374b61f18e396e7e44a39948aa27c plus the native port-forwarding retry and WireGuard statistics-timeout patches and local build-tool changes. The corresponding-source release archive contains the entire upstream source snapshot with these changes applied under pia-desktop/. The all-build-changes.patch file records every source change, including the optional vendor-import Rake target override.
+Each corresponding-source archive contains an upstream source snapshot with the selected changes applied under pia-desktop/, and this patch project's build/installer sources under patch-project/. The upstream base is commit 13fc29e12f0374b61f18e396e7e44a39948aa27c. Full variant patches are in variants/port-only/all-build-changes.patch and variants/port-ip/all-build-changes.patch relative to this file.
 
-The service executable SHA-256 is 801CED320722CE377C65F4A7839A2634ED7F008F830A52FBE60CBF1F72CEAD1F. The installer packages this recorded build; rebuilding it on a different machine may produce a different hash.
+The source archives retain upstream Git LFS pointers. Retrieve materialized dependencies/assets from an upstream checkout at the exact base commit, using Git LFS, before building. No modified service binary, PDB, private logs, account data, or vendor DLL bundle is included in the source archive.
 
-## Rebuild the service
+## Service build
 
-1. Install Git/Git LFS, Ruby with rake, and Qt 6.2.4 MSVC 2019 x64. The recorded build used Ruby 3.3.12, MSVC 14.50.35717, and Windows SDK 10.0.26100.0 (NuGet package 10.0.26100.9169). Use the upstream README for the standard toolchain prerequisites.
-2. Clone the upstream repository, check out the exact commit, and retrieve dependencies:
+1. Install the upstream prerequisites: Git/Git LFS, Ruby/rake, Qt 6.2.4 with MSVC 2019 x64, and the C++ toolchain. Recorded builds used Ruby 3.3.12, MSVC 14.50.35717, and Windows SDK 10.0.26100.0. Follow the upstream README.
+2. Use the selected overlaid snapshot, or apply its all-build-changes.patch to a clean checkout of the exact base. Set QTROOT to the directory containing the msvc2019_64 kit.
+3. Set GITHUB_CI=1, VARIANT=release, PIA_OVERRIDE_VERSION=v3.8.0, and PIA_BRANCH_BUILD=wireguard-port-retry. The optional PIA_MSVC_ROOT override selects a BuildTools root. PIA_WINDOWS_SDK_ROOT supports the recorded portable SDK c/ layout and assumes SDK 10.0.26100.0, x64.
+4. Build all libraries with the upstream rake workflow, or reproduce service-only linkage with the exact supported PIA installed: run Prepare-VendorImports.ps1 -SourcePath <source> -MsvcToolsPath <MSVC bin/Hostx64/x64>. It verifies recorded vendor hashes/signatures before generating import libraries. Then set PIA_VENDOR_IMPORTS=1.
+5. From the source directory, build rake test-portforwarder test-wgrecovery out/pia_release_x86_64/pia-service/pia-service.exe. For the IP variant, also build test-vpnipdisplay. Run the produced test executables with Qt/runtime DLL directories in PATH.
 
-   ```powershell
-   git clone https://github.com/pia-foss/desktop.git pia-desktop
-   git -C pia-desktop checkout --detach 13fc29e12f0374b61f18e396e7e44a39948aa27c
-   git -C pia-desktop lfs pull --include="deps/built/win/**,client/res/img/map.png"
-   git -C pia-desktop apply ..\all-build-changes.patch
-   ```
+### Isolated recovery fixture
 
-   Alternatively use the overlaid pia-desktop/ source in the archive, copying the required materialized LFS dependencies from an upstream checkout. The archive includes their pointer files, not platform dependency binaries.
+The recovery test requires PIA_WG_TEST_HELPER to name a separately compiled fixture, not the installed wgservice.exe. Compile tests/fixtures/WgStatusFixture.cs with the Windows .NET Framework C# compiler, for example:
 
-3. Set QTROOT to the directory containing the Qt msvc2019_64 kit. For the recorded newer compiler, set PIA_MSVC_ROOT to its BuildTools root. If using the portable SDK layout used by the build, set PIA_WINDOWS_SDK_ROOT to its c/ directory. The optional SDK override assumes version 10.0.26100.0 and x64.
-4. Set the build configuration:
+    & "$env:WINDIR\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe" /nologo /target:exe /out:WgStatusFixture.exe tests/fixtures/WgStatusFixture.cs
+    $env:PIA_WG_TEST_HELPER = (Resolve-Path .\\WgStatusFixture.exe).Path
 
-   ```powershell
-   $env:GITHUB_CI = '1'
-   $env:VARIANT = 'release'
-   $env:PIA_OVERRIDE_VERSION = 'v3.8.0'
-   $env:PIA_BRANCH_BUILD = 'wireguard-port-retry'
-   ```
+Then run the produced test-wgrecovery executable. The fixture only emits test JSON, delays, or exits; it does not install a driver or operate a VPN. The test temporarily changes its own process-local helper path. Forwarding/display tests use mocked transport.
 
-5. Use the normal upstream build (`rake`) to rebuild all libraries, or reproduce the recorded service-only linkage: with matching official PIA 3.8.0+08539 installed, run Prepare-VendorImports.ps1 from this project's installer/ directory, passing the source path and MSVC tools path. It verifies the recorded DLL hashes and vendor signatures, then generates import libraries from exported symbols. Set PIA_VENDOR_IMPORTS=1 only after this succeeds.
-6. From the source directory, run `rake test-portforwarder out/pia_release_x86_64/pia-service/pia-service.exe`. Run the produced port-forwarder test executable, or use `rake run-test-portforwarder` with runtime DLLs available as described by upstream. The recorded test output is included separately.
+## Installer build
 
-## Build the installer
+From the patch project root:
 
-1. From this project's root, run:
+    .\\installer\\Build-Installer.ps1 -Variant port-only -ServicePath <port-only-service.exe> -OutputDirectory <output>
+    .\\installer\\Build-Installer.ps1 -Variant port-ip -ServicePath <port-and-IP-service.exe> -OutputDirectory <output>
 
-   ```powershell
-   .\installer\Build-Installer.ps1 -ServicePath <path-to-recorded-pia-service.exe> -OutputDirectory <output-directory>
-   ```
+Use the correct service for each command. The builder selects variants/<variant>/manifest.json, verifies the service hash, embeds its payload hash, and produces the clearly named executable. It uses Windows .NET Framework csc.exe and System.IO.Compression.
 
-2. Run the resulting executable with `--verify-package`.
-3. Run the transaction tests with Windows PowerShell 5.1:
+Run each executable with --verify-package. Run installer/Test-Installer.ps1 under Windows PowerShell 5.1; the recorded 15 cases use real temporary files with service/admin/signature checks mocked. A different rebuilt service requires a reviewed manifest update and matching source publication.
 
-   ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\installer\Test-Installer.ps1
-   ```
+The C# wrapper and PowerShell module share the original service backup between variants. Hash manifests accept the supported vendor service, recognized earlier patches, and the sibling variant; they refuse unknown or newer builds. Restore always targets the verified original vendor backup.
 
-Build-Installer.ps1 verifies the recorded service hash and embeds the payload hash in the wrapper. The C# wrapper uses the Windows .NET Framework compiler and System.IO.Compression. ExecutionPolicy Bypass applies only to the launched script process; it does not change system policy.
-
-If distributing a rebuilt service with a different hash or supported vendor version, review and update the manifest, test the complete installation/restore flow, and publish matching corresponding source.
+References: [build records](../evidence/build-record-v0.4.0.json), [installation](../INSTALLING.md), [security tradeoffs](../SECURITY-PRIVACY.md), and [license](../LICENSE).

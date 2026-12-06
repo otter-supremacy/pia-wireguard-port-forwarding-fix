@@ -1,49 +1,18 @@
-# Building the source patch on Windows
+# Build either source variant
 
-This is a developer workflow. The release does not install or replace a running VPN service.
+The supported upstream base is PIA desktop tag 3.8.0, commit 13fc29e12f0374b61f18e396e7e44a39948aa27c.
 
-1. Install Git with Git LFS and the upstream prerequisites: Ruby/rake, Qt 6.2.4 with MSVC 2019 x64 components, and Visual Studio with the C++ components specified in the upstream repository. Follow the [version-pinned upstream instructions](https://github.com/pia-foss/desktop/blob/13fc29e12f0374b61f18e396e7e44a39948aa27c/README.md).
-2. Clone and check out the supported source revision:
+1. Obtain the upstream source with Git/Git LFS and check out that exact commit. Retrieve its required LFS dependencies. Follow the [version-pinned upstream prerequisites](https://github.com/pia-foss/desktop/blob/13fc29e12f0374b61f18e396e7e44a39948aa27c/README.md).
+2. From this patch repository, run scripts/Apply-Patch.ps1 with -SourcePath pointing to the checkout and -Variant port-only or -Variant port-ip. The default is port-only. It validates the base commit and checks the patch before applying it.
+3. Build and run the forwarding and recovery tests. The IP variant also requires the display tests. Follow [the detailed commands and fixture instructions](installer/SOURCE-BUILD.md).
+4. Build the service/application with the upstream workflow and review its signing/installation instructions before deployment. Preserve an official installer for rollback.
 
-   ```powershell
-   git clone https://github.com/pia-foss/desktop.git pia-desktop
-   git -C pia-desktop checkout --detach 13fc29e12f0374b61f18e396e7e44a39948aa27c
-   git -C pia-desktop lfs pull
-   ```
+The native patches are patches/pia-3.8.0-port-fixes.patch and patches/pia-3.8.0-port-and-ip-fixes.patch. They are alternatives, each applied to the clean upstream base, rather than patches to apply on top of each other. Undo a selected source patch with git apply --reverse --check followed by git apply --reverse against that same file.
 
-3. From this patch repository, apply the native patch:
+The matching release source archive already contains its changes applied under pia-desktop/. Do not apply them a second time. It includes the patch project's installer/build sources under patch-project/. Full build-tool compatibility changes are recorded separately for each variant in installer/variants/<variant>/all-build-changes.patch.
 
-   ```powershell
-   .\scripts\Apply-Patch.ps1 -SourcePath ..\pia-desktop
-   ```
+The recorded builds used Qt 6.2.4 MSVC 2019 x64, Ruby 3.3.12, MSVC 14.50.35717, and Windows SDK 10.0.26100.0. The service-only build linked matching existing vendor DLLs through generated import libraries. See [detailed build instructions](installer/SOURCE-BUILD.md) and [recorded service hashes](evidence/build-record-v0.4.0.json).
 
-   The script checks the upstream commit and validates the patch before applying it. It changes only the source checkout.
+Rebuilding elsewhere may produce a different hash. The installer builder intentionally refuses an executable that does not match the chosen manifest. Review provenance and update the manifest for your own build; do not claim it is byte-identical to the published binary.
 
-4. Build and run the port-forwarding tests from the source checkout:
-
-   ```powershell
-   Set-Location ..\pia-desktop
-   $env:VARIANT = 'release'
-   rake run-test-portforwarder
-   ```
-
-5. Build a staged application or installer using the upstream targets:
-
-   ```powershell
-   rake
-   # Or:
-   rake installer
-   ```
-
-6. Review upstream installation and signing instructions before installing your own build. Preserve an official installer for rollback. Custom builds do not carry PIA's release signature. Run the tests on your own build and verify forwarding on a supported region.
-
-The recorded local build used Qt 6.2.4 and additional machine-specific build-tool compatibility changes. Those changes and the local vendor-import shortcut are outside this native patch. The standard upstream toolchain workflow above has not been reproduced on a second machine.
-
-To undo the source change, use the following command from the source checkout, replacing the patch path with its actual location:
-
-```powershell
-git apply --reverse --check ..\pia-wireguard-port-forwarding-fix\patches\pia-3.8.0-wireguard-port-forwarding-retry.patch
-git apply --reverse ..\pia-wireguard-port-forwarding-fix\patches\pia-3.8.0-wireguard-port-forwarding-retry.patch
-```
-
-Undoing source changes does not roll back an installed custom application. Reinstall the official PIA application to restore its shipped binaries.
+Changing source does not restore an installed service. Use --restore or an official installer as described in [INSTALLING.md](INSTALLING.md).

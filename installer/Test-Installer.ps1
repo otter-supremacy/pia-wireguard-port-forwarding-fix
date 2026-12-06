@@ -143,6 +143,37 @@ try {
         Invoke-PiaPatch @f -Restore | Out-Null
         Assert ((Get-Content -LiteralPath $target) -eq 'original-fixture') 'Original backup was lost.'
     }
+    Test-Case 'Switching variants preserves the original vendor backup' {
+        $f=New-Fixture
+        Invoke-PiaPatch @f | Out-Null
+        $payload=Join-Path $f.PackagePath 'pia-service.exe'
+        $file=Join-Path $f.PackagePath 'manifest.json'
+        $first=Get-Content -LiteralPath $file -Raw|ConvertFrom-Json
+        $firstHash=$first.PatchedSHA256
+        [IO.File]::WriteAllText($payload, 'combined-patch-fixture')
+        $secondHash=(Get-FileHash -LiteralPath $payload).Hash
+        $first.PatchedSHA256=$secondHash
+        $first|Add-Member -NotePropertyName PreviousPatchedSHA256 -NotePropertyValue @($firstHash)
+        $first|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $file
+        Invoke-PiaPatch @f | Out-Null
+        Assert ((Get-Content -LiteralPath (Join-Path $f.InstallPath 'pia-service.exe')) -eq 'combined-patch-fixture') 'Combined variant not installed.'
+        [IO.File]::WriteAllText($payload, 'patched-fixture')
+        $first.PatchedSHA256=$firstHash
+        $first.PreviousPatchedSHA256=@($secondHash)
+        $first|ConvertTo-Json -Depth 6|Set-Content -LiteralPath $file
+        Invoke-PiaPatch @f | Out-Null
+        Assert ((Get-Content -LiteralPath (Join-Path $f.InstallPath 'pia-service.exe')) -eq 'patched-fixture') 'Port-only variant not restored.'
+        Invoke-PiaPatch @f -Restore | Out-Null
+        Assert ((Get-Content -LiteralPath (Join-Path $f.InstallPath 'pia-service.exe')) -eq 'original-fixture') 'Vendor backup lost when switching variants.'
+    }
+    Test-Case 'Staging validation failure preserves installed file' {
+        $f=New-Fixture
+        $source=Join-Path $f.PackagePath 'pia-service.exe'
+        $target=Join-Path $f.InstallPath 'pia-service.exe'
+        Expect-Failure { & $module {param($src,$dst) Set-PiaServiceFile -Source $src -Target $dst -ExpectedHash 'invalid'} $source $target } 'Staged service hash verification failed'
+        Assert ((Get-Content -LiteralPath $target) -eq 'original-fixture') 'Installed file changed before validation.'
+        Assert (@(Get-ChildItem -LiteralPath $f.InstallPath -Filter '*.pending-*').Count -eq 0) 'Pending file leaked.'
+    }
     Write-Output "Totals: $passed passed, 0 failed. File transactions are real; service, signature, and administrator checks are mocked."
 } finally {
     Remove-Module $module

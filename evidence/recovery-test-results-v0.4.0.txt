@@ -1,0 +1,32 @@
+********* Start testing of tst_wgrecovery *********
+Config: Using QtTest library 6.2.4, Qt 6.2.4 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2019), windows 10
+PASS   : tst_wgrecovery::initTestCase()
+PASS   : tst_wgrecovery::timeoutToleranceStopsOnThirdFailure()
+PASS   : tst_wgrecovery::successResetsFailureStreak()
+PASS   : tst_wgrecovery::fatalBackendErrorsAreNotTolerated()
+PASS   : tst_wgrecovery::forwardingExposesPersistentFailureAndResets()
+QINFO  : tst_wgrecovery::realStatusCommand(fast-response) Executing: "<TEST_FIXTURE>\\StatusFixture.exe" "/getconfig fixture"
+QDEBUG : tst_wgrecovery::realStatusCommand(fast-response) WireGuard status JSON received, bytes: 31
+QINFO  : tst_wgrecovery::realStatusCommand(fast-response) Successfully parsed WireGuard configuration: fixture with 0 peer(s)
+PASS   : tst_wgrecovery::realStatusCommand(fast-response)
+QINFO  : tst_wgrecovery::realStatusCommand(between-old-and-new-deadlines) Executing: "<TEST_FIXTURE>\\StatusFixture.exe" "/getconfig fixture"
+QDEBUG : tst_wgrecovery::realStatusCommand(between-old-and-new-deadlines) WireGuard status JSON received, bytes: 31
+QINFO  : tst_wgrecovery::realStatusCommand(between-old-and-new-deadlines) Successfully parsed WireGuard configuration: fixture with 0 peer(s)
+PASS   : tst_wgrecovery::realStatusCommand(between-old-and-new-deadlines)
+QINFO  : tst_wgrecovery::realStatusCommand(command-timeout) Executing: "<TEST_FIXTURE>\\StatusFixture.exe" "/getconfig fixture"
+QWARN  : tst_wgrecovery::realStatusCommand(command-timeout) wgservice.exe timed out after 3 seconds
+PASS   : tst_wgrecovery::realStatusCommand(command-timeout)
+QINFO  : tst_wgrecovery::realStatusCommand(process-exit-failure) Executing: "<TEST_FIXTURE>\\StatusFixture.exe" "/getconfig fixture"
+QWARN  : tst_wgrecovery::realStatusCommand(process-exit-failure) wgservice.exe failed with exit code 7 for interface "fixture" - stderr: ""
+PASS   : tst_wgrecovery::realStatusCommand(process-exit-failure)
+QINFO  : tst_wgrecovery::realStatusCommand(invalid-json) Executing: "<TEST_FIXTURE>\\StatusFixture.exe" "/getconfig fixture"
+QDEBUG : tst_wgrecovery::realStatusCommand(invalid-json) WireGuard status JSON received, bytes: 4
+QWARN  : tst_wgrecovery::realStatusCommand(invalid-json) Missing 'name' field in JSON
+QWARN  : tst_wgrecovery::realStatusCommand(invalid-json) Failed to parse JSON from wgservice.exe
+PASS   : tst_wgrecovery::realStatusCommand(invalid-json)
+QINFO  : tst_wgrecovery::realStatusCommand(missing-executable) Executing: "<TEST_FIXTURE>\\StatusFixture.exe.missing" "/getconfig fixture"
+QWARN  : tst_wgrecovery::realStatusCommand(missing-executable) wgservice.exe "failed to start (wgservice.exe not found?)" for interface "fixture"
+PASS   : tst_wgrecovery::realStatusCommand(missing-executable)
+PASS   : tst_wgrecovery::cleanupTestCase()
+Totals: 12 passed, 0 failed, 0 skipped, 0 blacklisted, 8422ms
+********* Finished testing of tst_wgrecovery *********

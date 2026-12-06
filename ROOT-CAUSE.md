@@ -73,3 +73,6 @@ The installer transaction tests report 12 passes and no failures. They use real 
 5. [Published native patch and added regression cases](patches/pia-3.8.0-wireguard-port-forwarding-retry.patch)
 6. [Recorded native test results](evidence/native-test-results.txt)
 7. [Installer tests](installer/Test-Installer.ps1), [recorded results](evidence/installer-test-results.txt), and [installation validation limits](INSTALLING.md#verification-and-limits)
+## v0.4.0 update
+
+This document records the original port-recovery analysis. Both v0.4.0 download options include that recovery path, the corrected WireGuard inner timeout, persistent failure reporting, and reduced raw status logging. The optional IP-display correction is a separate issue. See [current downloads](README.md#choose-a-download), [WireGuard timeout correction](RECONNECTION-FIX.md), [IP-display explanation](IP-DISPLAY-FIX.md), and [security/privacy tradeoffs](SECURITY-PRIVACY.md). Historical v0.2.0/v0.3.0 hashes and test counts below do not identify the v0.4.0 artifacts; use [the current build record](evidence/build-record-v0.4.0.json).
