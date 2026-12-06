@@ -1,0 +1,15 @@
+{
+  "SourceRepository": "https://github.com/pia-foss/desktop",
+  "BaseCommit": "13fc29e12f0374b61f18e396e7e44a39948aa27c",
+  "PiaVersion": "3.8.0+08539",
+  "PatchedSHA256": "801CED320722CE377C65F4A7839A2634ED7F008F830A52FBE60CBF1F72CEAD1F",
+  "InstalledSHA256": "801CED320722CE377C65F4A7839A2634ED7F008F830A52FBE60CBF1F72CEAD1F",
+  "BuildSucceeded": true,
+  "UserTriggerTest": "User reported connection stayed up",
+  "ObservationSamples": 6,
+  "ObservationStatsFailures": 0,
+  "ObservationDisconnectTransitions": 0,
+  "InstallerTransactionTestsPassed": 13,
+  "PackagedInstallerLiveCycleTested": false,
+  "AutomatedNativeThresholdTested": false
+}

@@ -1,0 +1,14 @@
+PASS: Install backs up original and starts patched service
+PASS: Restore returns the original service
+PASS: Version mismatch refuses before stopping service
+PASS: Tampered payload refuses before stopping service
+PASS: Dependency mismatch refuses before stopping service
+PASS: Startup failure restores original and reports failure
+PASS: Recovery failure is reported explicitly
+PASS: Concurrent update is not overwritten
+PASS: Already patched without original backup refuses
+PASS: Invalid existing backup refuses before stopping service
+PASS: Validate-only leaves service and backup unchanged
+PASS: Restore refuses to overwrite a newer installed service
+PASS: Upgrade from known prior patch preserves original backup
+Totals: 13 passed, 0 failed. File transactions are real; service, signature, and administrator checks are mocked.

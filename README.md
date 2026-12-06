@@ -16,6 +16,10 @@ These changes repair the recovery path. They do not establish the initial networ
 
 See the [full root-cause analysis, before/after table, and source references](ROOT-CAUSE.md).
 
+## WireGuard reconnection fix in v0.3.0
+
+Also addresses the statistics-timeout recovery path observed during Steam account switching and ChatGPT/Codex startup. Windows gets a three-second statistics-read deadline; while Connected, the first two consecutive timeouts are tolerated and the third still triggers recovery. [Diagnosis, patch, and verification](RECONNECTION-FIX.md).
+
 ## What changes
 
 - Token-fetch `ApiNetworkError` transitions to `Retry`.
@@ -28,7 +32,7 @@ The change is in the shared native port-forwarding code. WireGuard on Windows mo
 
 ## Download and use
 
-**A Windows x64 patch installer is available in v0.2.0.** It requires the exact supported PIA 3.8.0+08539 files. See [installation and restore instructions](INSTALLING.md). It is an unsigned community build. The original v0.1.0 release remains source-only.
+**A Windows x64 patch installer is available in v0.3.0.** It requires the exact supported PIA 3.8.0+08539 files. See [installation and restore instructions](INSTALLING.md). It is an unsigned community build. The original v0.1.0 release remains source-only.
 
 For the source patch:
 

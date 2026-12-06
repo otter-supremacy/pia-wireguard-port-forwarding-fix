@@ -66,7 +66,11 @@ function Test-PiaTarget {
     $version = Get-Content -LiteralPath (Join-Path $InstallPath 'version.txt') -First 1
     if ($version -ne $Manifest.PiaVersion) { throw "Requires PIA $($Manifest.PiaVersion) Windows x64. Found $version." }
     $current = Get-PiaHash $target
-    if ($current -notin @($Manifest.OriginalSHA256, $Manifest.PatchedSHA256)) {
+    $accepted = @($Manifest.OriginalSHA256, $Manifest.PatchedSHA256)
+    if ($Manifest.PSObject.Properties['PreviousPatchedSHA256']) {
+        $accepted += @($Manifest.PreviousPatchedSHA256)
+    }
+    if ($current -notin $accepted) {
         throw 'The installed service does not match the supported original or patched build.'
     }
     if ($Restore) {

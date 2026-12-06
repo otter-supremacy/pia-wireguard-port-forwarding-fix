@@ -9,8 +9,8 @@ using System.Threading;
 
 [assembly: AssemblyTitle("PIA WireGuard Port Forwarding Retry Patch Installer")]
 [assembly: AssemblyDescription("Unofficial patch installer for PIA 3.8.0+08539 Windows x64")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
 
 internal static class Installer
 {
@@ -103,7 +103,7 @@ internal static class Installer
                 }
                 return 0;
             }
-            Console.WriteLine("Unofficial PIA 3.8.0+08539 Windows x64 port forwarding retry patch v0.2.0");
+            Console.WriteLine("Unofficial PIA 3.8.0+08539 Windows x64 port forwarding retry patch v0.3.0");
             Console.WriteLine("The service build and this installer are unsigned community software.");
             Console.WriteLine("Installation restarts the PIA service and briefly interrupts VPN connectivity.");
             Console.WriteLine("An original service backup is retained for --restore. Port recovery is not guaranteed.");

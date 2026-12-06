@@ -102,6 +102,53 @@ index c8e0d2a..183c48d 100644
  class PortForwardRequestModern : public PortForwardRequest
  {
      Q_OBJECT
+diff --git a/daemon/src/wireguardmethod.cpp b/daemon/src/wireguardmethod.cpp
+index 351cd11..0da505b 100644
+--- a/daemon/src/wireguardmethod.cpp
++++ b/daemon/src/wireguardmethod.cpp
+@@ -80,7 +80,11 @@ namespace
+     const std::chrono::seconds firstHandshakeTimeout{10};
+ 
+     // Fetching stats must complete within this timeout
++    #ifdef Q_OS_WIN
++    const std::chrono::seconds statFetchTimeout{3};
++#else
+     const std::chrono::seconds statFetchTimeout{1};
++#endif
+ 
+     // If no handshake occurs for this amount of time, the connection is
+     // abandoned.
+@@ -240,6 +244,7 @@ private:
+     QTimer _firstHandshakeTimer;
+     // Stats timer - started when WG interface is configured
+     QTimer _statsTimer;
++    unsigned _consecutiveStatTimeouts{0};
+     // Connection configuration
+     ConnectionConfig _connectionConfig;
+     // The address of the VPN host
+@@ -1040,10 +1045,22 @@ void WireguardMethod::updateStats()
+                 if(err)
+                 {
+                     qWarning() << "Failed to fetch device stats:" << err;
++#ifdef Q_OS_WIN
++                    if(state() == State::Connected &&
++                       err.code() == Error::Code::TaskTimedOut &&
++                       ++_consecutiveStatTimeouts < 3)
++                    {
++                        qWarning() << "Transient stats timeout; keep tunnel connected, consecutive failures:"
++                                   << _consecutiveStatTimeouts;
++                        return;
++                    }
++#endif
+                     raiseError(err);
+                     return;
+                 }
+ 
++                _consecutiveStatTimeouts = 0;
++
+                 // Add up bytecounts
+                 quint64 rx{0}, tx{0};
+                 for(auto pPeer = pDev->first_peer; pPeer; pPeer = pPeer->next_peer)
 diff --git a/rake/product/windows.rb b/rake/product/windows.rb
 index b392538..4860a87 100644
 --- a/rake/product/windows.rb

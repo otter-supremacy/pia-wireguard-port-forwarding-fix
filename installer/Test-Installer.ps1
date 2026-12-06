@@ -129,6 +129,20 @@ try {
         Expect-Failure {Invoke-PiaPatch @f -Restore} 'does not match'
         Assert ((Get-Content -LiteralPath (Join-Path $f.InstallPath 'pia-service.exe')) -eq 'new-service') 'New service overwritten.'
     }
+    Test-Case 'Upgrade from known prior patch preserves original backup' {
+        $f=New-Fixture
+        $target=Join-Path $f.InstallPath 'pia-service.exe'
+        Copy-Item -LiteralPath $target -Destination (Join-Path $f.StatePath 'original-pia-service.exe')
+        [IO.File]::WriteAllText($target, 'previous-patch-fixture')
+        $file=Join-Path $f.PackagePath 'manifest.json'
+        $m=Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+        $m | Add-Member -NotePropertyName PreviousPatchedSHA256 -NotePropertyValue @((Get-FileHash -LiteralPath $target).Hash)
+        $m | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $file
+        Invoke-PiaPatch @f | Out-Null
+        Assert ((Get-Content -LiteralPath $target) -eq 'patched-fixture') 'Upgrade failed.'
+        Invoke-PiaPatch @f -Restore | Out-Null
+        Assert ((Get-Content -LiteralPath $target) -eq 'original-fixture') 'Original backup was lost.'
+    }
     Write-Output "Totals: $passed passed, 0 failed. File transactions are real; service, signature, and administrator checks are mocked."
 } finally {
     Remove-Module $module

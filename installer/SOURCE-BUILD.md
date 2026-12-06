@@ -1,8 +1,8 @@
-# Source for the v0.2.0 Windows installer and service
+# Source for the v0.3.0 Windows installer and service
 
-The service source is PIA desktop commit 13fc29e12f0374b61f18e396e7e44a39948aa27c plus the native retry patch and local build-tool changes. The corresponding-source release archive contains the entire upstream source snapshot with these changes applied under pia-desktop/. The all-build-changes.patch file records every source change, including the optional vendor-import Rake target override.
+The service source is PIA desktop commit 13fc29e12f0374b61f18e396e7e44a39948aa27c plus the native port-forwarding retry and WireGuard statistics-timeout patches and local build-tool changes. The corresponding-source release archive contains the entire upstream source snapshot with these changes applied under pia-desktop/. The all-build-changes.patch file records every source change, including the optional vendor-import Rake target override.
 
-The service executable SHA-256 is C90183620648E27D106463C54162D1A84C6D43C2ED12EC8CF493F8CA2C53B716. The installer packages this recorded build; rebuilding it on a different machine may produce a different hash.
+The service executable SHA-256 is 801CED320722CE377C65F4A7839A2634ED7F008F830A52FBE60CBF1F72CEAD1F. The installer packages this recorded build; rebuilding it on a different machine may produce a different hash.
 
 ## Rebuild the service
 
@@ -29,7 +29,7 @@ The service executable SHA-256 is C90183620648E27D106463C54162D1A84C6D43C2ED12EC
    ```
 
 5. Use the normal upstream build (`rake`) to rebuild all libraries, or reproduce the recorded service-only linkage: with matching official PIA 3.8.0+08539 installed, run Prepare-VendorImports.ps1 from this project's installer/ directory, passing the source path and MSVC tools path. It verifies the recorded DLL hashes and vendor signatures, then generates import libraries from exported symbols. Set PIA_VENDOR_IMPORTS=1 only after this succeeds.
-6. From the source directory, run `rake test-portforwarder pia-service`. Run the produced port-forwarder test executable, or use `rake run-test-portforwarder` with runtime DLLs available as described by upstream. The recorded test output is included separately.
+6. From the source directory, run `rake test-portforwarder out/pia_release_x86_64/pia-service/pia-service.exe`. Run the produced port-forwarder test executable, or use `rake run-test-portforwarder` with runtime DLLs available as described by upstream. The recorded test output is included separately.
 
 ## Build the installer
 

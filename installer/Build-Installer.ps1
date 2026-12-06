@@ -14,14 +14,14 @@ try {
     foreach ($file in $files) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $stage }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\LICENSE') -Destination $stage
     Copy-Item -LiteralPath $ServicePath -Destination (Join-Path $stage 'pia-service.exe')
-    $zip = Join-Path $output 'installer-payload-v0.2.0.zip'
+    $zip = Join-Path $output 'installer-payload-v0.3.0.zip'
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
     $hash = (Get-FileHash -LiteralPath $zip).Hash
     $source = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Installer.cs') -Raw).Replace('__PAYLOAD_SHA256__', $hash)
     $generated = Join-Path $stage 'Installer.cs'
     $source | Set-Content -LiteralPath $generated -Encoding utf8
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    $exe = Join-Path $output 'pia-wireguard-port-forwarding-fix-v0.2.0-windows-x64-setup.exe'
+    $exe = Join-Path $output 'pia-wireguard-port-forwarding-fix-v0.3.0-windows-x64-setup.exe'
     & $compiler /nologo /target:exe /platform:x64 /optimize+ /debug- /r:System.IO.Compression.dll ("/resource:$zip,payload.zip") ("/out:$exe") $generated
     if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
     Write-Output $exe
